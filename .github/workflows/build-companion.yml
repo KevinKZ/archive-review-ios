@@ -37,6 +37,8 @@ jobs:
           test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
           test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
           test -n "$(plutil -extract NSPhotoLibraryUsageDescription raw "$app/Info.plist")"
+          test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist")" = AppIcon
+          test -s "$app/Assets.car"
           mkdir Payload
           ditto "$app" Payload/ArchiveReview.app
           ditto -c -k --keepParent Payload ArchiveReview.ipa

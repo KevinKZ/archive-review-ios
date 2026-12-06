@@ -13,14 +13,15 @@ var targets: [Target] = [
 products.append(.iOSApplication(
     name: "Archive Review", targets: ["AppModule"],
     bundleIdentifier: "local.videoarchive.review",
-    displayVersion: "1.1", bundleVersion: "3",
+    displayVersion: "1.1.1", bundleVersion: "4",
+    appIcon: .asset("AppIcon"),
     accentColor: .presetColor(.green),
     supportedDeviceFamilies: [.phone, .pad],
     supportedInterfaceOrientations: [.portrait, .landscapeLeft, .landscapeRight],
     capabilities: [.photoLibrary(purposeString: "Compare exported videos with originals and move only the videos you confirm to Recently Deleted.")],
     additionalInfoPlistContentFilePath: "FileSharing.plist"
 ))
-targets.append(.executableTarget(name: "AppModule", dependencies: ["ArchiveCore"]))
+targets.append(.executableTarget(name: "AppModule", dependencies: ["ArchiveCore"], resources: [.process("Assets.xcassets")]))
 #else
 products.append(.library(name: "ArchiveCore", targets: ["ArchiveCore"]))
 #endif

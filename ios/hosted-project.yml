@@ -26,12 +26,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.videoarchive.review
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Generated/ArchiveReview-Info.plist
       properties:
         CFBundleDisplayName: Archive Review
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.1.1"
+        CFBundleVersion: "4"
         NSPhotoLibraryUsageDescription: Compare exported videos with originals and move the videos you confirm to Recently Deleted.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
