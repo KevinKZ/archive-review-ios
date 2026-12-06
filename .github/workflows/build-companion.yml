@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           app="ArchiveReviewBuild/Build/Products/Release-iphoneos/ArchiveReview.app"
-          lipo -verify_arch arm64 "$app/ArchiveReview"
+          lipo "$app/ArchiveReview" -verify_arch arm64
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.videoarchive.review
           test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
           test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
