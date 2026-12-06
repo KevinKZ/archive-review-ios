@@ -1,3 +1,5 @@
+import AVFoundation
+import CoreLocation
 import CryptoKit
 import Foundation
 import Photos
@@ -20,6 +22,26 @@ private actor RestoreInbox {
             hash.update(data: bytes)
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func captureMetadata(_ file: URL) -> (Date?, CLLocation?) {
+        let asset = AVURLAsset(url: file)
+        let tags = asset.metadata(forFormat: .quickTimeMetadata)
+        let dateTag = AVMetadataItem.metadataItems(from: tags, filteredByIdentifier: .quickTimeMetadataCreationDate).first
+        let date = dateTag?.dateValue ?? dateTag?.stringValue.flatMap { ISO8601DateFormatter().date(from: $0) }
+            ?? asset.creationDate?.dateValue
+        guard let tag = AVMetadataItem.metadataItems(from: tags, filteredByIdentifier: .quickTimeMetadataLocationISO6709).first,
+              let text = tag.stringValue else { return (date, nil) }
+        let scanner = Scanner(string: text)
+        scanner.locale = Locale(identifier: "en_US_POSIX")
+        guard let lat = scanner.scanDouble(), let lon = scanner.scanDouble(),
+              CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: lat, longitude: lon)) else { return (date, nil) }
+        if let altitude = scanner.scanDouble() {
+            return (date, CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                                     altitude: altitude, horizontalAccuracy: -1, verticalAccuracy: -1,
+                                     timestamp: date ?? Date()))
+        }
+        return (date, CLLocation(latitude: lat, longitude: lon))
     }
 
     func next() throws -> String? {
@@ -57,12 +79,15 @@ private actor RestoreInbox {
                     throw ReviewError("The received video failed verification against the PC export.")
                 }
                 try Task.checkCancellation()
+                let (date, location) = captureMetadata(file)
                 // A durable pending receipt prevents a second creation if the process
                 // stops between the Photos commit and publication of the final receipt.
                 try Data().write(to: pending, options: .withoutOverwriting)
                 do {
                     try PHPhotoLibrary.shared().performChangesAndWait {
                         let request = PHAssetCreationRequest.forAsset()
+                        if let date { request.creationDate = date }
+                        if let location { request.location = location }
                         let options = PHAssetResourceCreationOptions()
                         options.originalFilename = file.lastPathComponent
                         options.shouldMoveFile = true
