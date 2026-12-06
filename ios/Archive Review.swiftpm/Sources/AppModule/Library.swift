@@ -11,7 +11,7 @@ struct ReviewError: LocalizedError {
 
 // PhotoKit delivers the data and completion blocks on a serial queue. Cancellation
 // can arrive on another queue, including before requestData returns its ID.
-private final class ResourceRead: @unchecked Sendable {
+final class ResourceRead: @unchecked Sendable {
     private let manager = PHAssetResourceManager.default()
     private let lock = NSLock()
     private var requestID: PHAssetResourceDataRequestID?

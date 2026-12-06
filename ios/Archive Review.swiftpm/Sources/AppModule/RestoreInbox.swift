@@ -9,7 +9,7 @@ import UIKit
 
 // Windows publishes a finished video by rename into Restore Inbox/<sha256>/.
 // Only this queue is consumed. Manifests and manually transferred files stay separate.
-private actor RestoreInbox {
+actor RestoreInbox {
     static let shared = RestoreInbox()
     private var failed = Set<URL>()
 
@@ -26,7 +26,7 @@ private actor RestoreInbox {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private func captureMetadata(_ file: URL) -> (Date?, CLLocation?) {
+    static func captureMetadata(_ file: URL) -> (Date?, CLLocation?) {
         let asset = AVURLAsset(url: file)
         let tags = asset.metadata(forFormat: .quickTimeMetadata)
         let dateTag = AVMetadataItem.metadataItems(from: tags, filteredByIdentifier: .quickTimeMetadataCreationDate).first
@@ -87,7 +87,7 @@ private actor RestoreInbox {
                     throw ReviewError("The received video failed verification against the PC export.")
                 }
                 try Task.checkCancellation()
-                let (date, location) = captureMetadata(file)
+                let (date, location) = Self.captureMetadata(file)
                 // A durable pending receipt prevents a second creation if the process
                 // stops between the Photos commit and publication of the final receipt.
                 try Data().write(to: pending, options: .withoutOverwriting)
@@ -151,6 +151,11 @@ final class RestoreMonitor: ObservableObject {
         failure = nil
         while !Task.isCancelled {
             do {
+                if UIApplication.shared.applicationState == .active,
+                   let result = try await processEditedMovies(preserveHidden: preserveHidden) {
+                    message = result
+                    continue
+                }
                 if UIApplication.shared.applicationState == .active,
                    let result = try await RestoreInbox.shared.next(preserveHidden: preserveHidden) {
                     message = result
