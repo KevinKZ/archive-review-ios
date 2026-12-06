@@ -13,20 +13,20 @@ wait "$boot"
 xcrun simctl bootstatus "$device" -b
 bundle=local.videoarchive.review
 xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/ArchiveReview.app"
-xcrun simctl privacy "$device" grant photos "$bundle"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
-trap 'container=$(xcrun simctl get_app_container "$device" "$bundle" data); ls -laR "$container/Documents" || true; xcrun simctl spawn "$device" log show --last 4m --predicate "subsystem == \"local.videoarchive.review\"" | tail -40 || true' ERR
+diagnose() {
+  container=$(xcrun simctl get_app_container "$device" "$bundle" data)
+  ls -laR "$container/Documents" || true
+  xcrun simctl spawn "$device" log show --last 5m --predicate 'subsystem == "local.videoarchive.review" OR process == "ReportCrash" OR (process == "tccd" AND eventMessage CONTAINS[c] "local.videoarchive.review")' | tail -100 || true
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'ArchiveReview*.ips' -exec tail -c 32000 {} \; || true
+}
+trap diagnose ERR
 digest=$(shasum -a 256 Tests/restore-fixture.mov | cut -d' ' -f1)
 # XCTest can install the app again. Wait for the running receiver to advertise
 # its inbox in the current container before simulating the Windows USB sender.
 stage_fixtures() {
-  local last_container=""
   for i in {1..180}; do
     container=$(xcrun simctl get_app_container "$device" "$bundle" data 2>/dev/null || true)
-    if [[ -n "$container" && "$last_container" != "$container" ]]; then
-      xcrun simctl privacy "$device" grant photos "$bundle"
-      last_container="$container"
-    fi
     inbox="$container/Documents/Restore Inbox"
     if [[ -n "$container" && -f "$inbox/hidden-restores-v1" ]]; then
       job="$inbox/$digest"
