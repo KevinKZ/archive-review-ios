@@ -13,7 +13,7 @@ var targets: [Target] = [
 products.append(.iOSApplication(
     name: "Archive Review", targets: ["AppModule"],
     bundleIdentifier: "local.videoarchive.review",
-    displayVersion: "1.2", bundleVersion: "5",
+    displayVersion: "1.3", bundleVersion: "6",
     appIcon: .asset("AppIcon"),
     accentColor: .presetColor(.green),
     supportedDeviceFamilies: [.phone, .pad],

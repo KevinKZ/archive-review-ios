@@ -45,14 +45,18 @@ private actor RestoreInbox {
         return (date, CLLocation(latitude: lat, longitude: lon))
     }
 
-    func next() throws -> String? {
+    func next(preserveHidden: Bool) throws -> String? {
         let fm = FileManager.default
         let inbox = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Restore Inbox")
         try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let capability = inbox.appendingPathComponent("hidden-restores-v1")
+        if !fm.fileExists(atPath: capability.path) { try Data().write(to: capability, options: .atomic) }
         let jobs = try fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                               options: [.skipsHiddenFiles])
         for job in jobs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            let digest = job.lastPathComponent
+            let name = job.lastPathComponent
+            let wasHidden = name.hasSuffix(".hidden")
+            let digest = wasHidden ? String(name.dropLast(".hidden".count)) : name
             guard digest.utf8.count == 64, digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
                   !failed.contains(job) else { continue }
             let values = try job.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
@@ -63,8 +67,10 @@ private actor RestoreInbox {
             do {
                 if fm.fileExists(atPath: pending.path) {
                     let id = try String(contentsOf: pending, encoding: .utf8)
-                    guard !id.isEmpty, PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).count == 1 else {
-                        throw ReviewError("An earlier import was interrupted. Check Recently Saved before retrying this video.")
+                    let options = PHFetchOptions()
+                    options.includeHiddenAssets = true
+                    guard !id.isEmpty, PHAsset.fetchAssets(withLocalIdentifiers: [id], options: options).count == 1 else {
+                        throw ReviewError("An earlier import was interrupted. Check Hidden and Recently Saved in Photos before retrying.")
                     }
                     try fm.moveItem(at: pending, to: done)
                     return "Confirmed a previous import in Photos."
@@ -87,6 +93,7 @@ private actor RestoreInbox {
                 do {
                     try PHPhotoLibrary.shared().performChangesAndWait {
                         let request = PHAssetCreationRequest.forAsset()
+                        if wasHidden && preserveHidden { request.isHidden = true }
                         if let date { request.creationDate = date }
                         if let location { request.location = location }
                         let options = PHAssetResourceCreationOptions()
@@ -103,7 +110,8 @@ private actor RestoreInbox {
                     throw error
                 }
                 try fm.moveItem(at: pending, to: done)
-                return "Imported \(file.lastPathComponent) into Photos."
+                return wasHidden && preserveHidden ? "Restored \(file.lastPathComponent) to Hidden."
+                    : "Imported \(file.lastPathComponent) into Photos."
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -122,7 +130,7 @@ final class RestoreMonitor: ObservableObject {
     @Published var attempt = 0
     private let log = Logger(subsystem: "local.videoarchive.review", category: "Photos import")
 
-    func run() async {
+    func run(preserveHidden: Bool) async {
         log.notice("Starting foreground restore watcher")
         let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         let status = current == .notDetermined ? await PHPhotoLibrary.requestAuthorization(for: .readWrite) : current
@@ -134,7 +142,7 @@ final class RestoreMonitor: ObservableObject {
         failure = nil
         while !Task.isCancelled {
             do {
-                if let result = try await RestoreInbox.shared.next() {
+                if let result = try await RestoreInbox.shared.next(preserveHidden: preserveHidden) {
                     message = result
                     continue
                 }

@@ -10,7 +10,7 @@ final class RestoreUITests: XCTestCase {
         if toggle.value as? String != "1" {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         }
-        let imported = app.staticTexts["Imported restore-fixture.mov into Photos."]
+        let imported = app.staticTexts["Restored hidden-fixture.mov to Hidden."]
         XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
     }
 }

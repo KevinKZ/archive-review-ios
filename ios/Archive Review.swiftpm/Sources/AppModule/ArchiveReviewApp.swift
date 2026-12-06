@@ -15,6 +15,7 @@ private struct ReviewView: View {
     @StateObject private var model = ReviewModel()
     @StateObject private var restores = RestoreMonitor()
     @AppStorage("automaticUSBRestores") private var autoRestore = false
+    @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
     @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
     @State private var confirming = false
@@ -46,6 +47,8 @@ private struct ReviewView: View {
                 Section {
                     Toggle("Import USB restores into Photos", isOn: $autoRestore)
                         .accessibilityIdentifier("enableUSBRestores")
+                    Toggle("Return originally hidden videos to Hidden", isOn: $preserveHidden)
+                        .accessibilityIdentifier("preserveHiddenOnRestore")
                     if autoRestore {
                         Text(restores.message).font(.footnote)
                         if let failure = restores.failure {
@@ -160,8 +163,8 @@ private struct ReviewView: View {
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }
         .tint(.green)
-        .task(id: "\(autoRestore)-\(scenePhase == .active)-\(restores.attempt)") {
-            if autoRestore && scenePhase == .active { await restores.run() }
+        .task(id: "\(autoRestore)-\(preserveHidden)-\(scenePhase == .active)-\(restores.attempt)") {
+            if autoRestore && scenePhase == .active { await restores.run(preserveHidden: preserveHidden) }
         }
     }
 

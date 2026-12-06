@@ -31,7 +31,9 @@ If you want to review the same synced library on your iPad, you can also try ope
 
 In Archive Review turn on **Import USB restores into Photos** once and keep the companion open. In the Windows app click **Restore to iPhone…** and select original MOV, MP4, or M4V files in a verified export. Windows queues the selected originals over USB. The companion verifies each SHA-256, hands the original file to Photos, and records a receipt after Photos commits the import. Reopening the companion resumes the queue. The manual **Restore Test** folder stays separate.
 
-Open **Recently Saved** in Photos to find the new assets. The movie carries its embedded date and GPS tags. Album membership, separate edit instructions, and library-only changes are outside this original-file import. Automatic retry protection covers transfers through this queue; a previous manual save is a separate import.
+**Return originally hidden videos to Hidden** is on by default. Windows 1.2 and later records confirmed Hidden membership in the export manifest. Archive Review applies that flag while creating the video in Photos. Turn the switch off before sending a restore to import those videos visibly. Older exports and videos with unknown membership import with normal visibility. For videos with a Hidden flag, use Archive Review 1.3 or later.
+
+Open **Hidden** or **Recently Saved** in Photos to find the restored videos. The movie carries its embedded date and GPS tags. Automatic retry protection covers transfers through this queue. A previous manual save is a separate import.
 
 ## Review and confirm
 
