@@ -40,6 +40,38 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(rows[0].video, phone())
     }
 
+    func testRemovalReceiptSyncSurvivesRestartAndStaleManifest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = String(repeating: "a", count: 64)
+        let store = try RemovalJournal(root: root, session: session)
+        let manifest: [String: Any] = ["selection": [first, second], "files": [record(first), record(second)]]
+        let data = try JSONSerialization.data(withJSONObject: manifest)
+        let snapshot = root.appendingPathComponent("ArchiveReview-test.json")
+        let batch = try ExportReader.read(data)
+        let staged = try store.stage([batch.videos[0]])
+        let before = try store.reconcile(data, usbSnapshot: nil)
+        XCTAssertTrue(before.completed.isEmpty)
+        XCTAssertEqual(before.pending, 1)
+        try store.confirm(staged, at: Date(timeIntervalSince1970: 1700000000))
+        let reopened = try RemovalJournal(root: root, session: session)
+        let after = try reopened.reconcile(data, usbSnapshot: snapshot)
+        XCTAssertEqual(after.completed, [first])
+        XCTAssertEqual(after.pending, 0)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: snapshot)) as? [String: Any])
+        let rows = try XCTUnwrap(object["files"] as? [[String: Any]])
+        XCTAssertEqual(rows[0]["photos_removed_utc"] as? String, "2023-11-14T22:13:20Z")
+        XCTAssertNil(rows[1]["photos_removed_utc"])
+        XCTAssertEqual(rows[0]["status"] as? String, "verified")
+        let clean = try RemovalJournal(root: root.appendingPathComponent("reinstalled"), session: session)
+        let restored = try clean.reconcile(Data(contentsOf: snapshot), usbSnapshot: nil)
+        XCTAssertEqual(restored.completed, [first])
+        var replacement = record(first)
+        replacement["source_bytes"] = 40
+        let different = try JSONSerialization.data(withJSONObject: ["selection": [first], "files": [replacement]] as [String: Any])
+        XCTAssertThrowsError(try reopened.reconcile(different, usbSnapshot: nil))
+    }
+
     func testBothWindowsManifestVersionsAndCompanionFiltering() throws {
         let companion = record("/DCIM/100APPLE/IMG_0001.AAE", selected: false)
         for hasDeviceKey in [false, true] {
@@ -168,22 +200,12 @@ final class ReviewTests: XCTestCase {
         XCTAssertTrue(result.readDetail?.contains("Error 2") == true)
     }
 
-    func testAlternateNameRequiresMatchingBytesAndIsRecheckedAtConfirmation() throws {
+    func testDifferentFilenameCannotAuthorizeRemovalEvenWithMatchingBytes() throws {
         let files = try read([first], [record(first)])
-        let alias = "Imported clip.mov"
-        let names = [first: alias]
-        let wrong = Candidate(phone("B"), Fingerprint(4, digest))
-        let found = Candidate(phone(), fingerprint)
-        let key = Matcher.key(alias)
-        let row = Matcher.resolve(files, candidates: ["img_0001.mov": [wrong], key: [found]], alternateNames: names)[0]
-        XCTAssertEqual(row.video, phone())
-        XCTAssertTrue(row.stillMatches(phone(), originalNames: [alias]))
-        XCTAssertFalse(row.stillMatches(phone(), originalNames: ["IMG_0001.MOV"]))
-        for candidates in [[key: [wrong]], ["img_0001.mov": [Candidate(phone("B"), nil)], key: [found]],
-                           ["img_0001.mov": [Candidate(phone("B"), fingerprint)], key: [found]]] {
-            XCTAssertNil(Matcher.resolve(files, candidates: candidates, alternateNames: names)[0].video)
-        }
-        XCTAssertEqual(Matcher.lookupKeys(for: files[0], alternate: "Img_0001.mov"), ["img_0001.mov"])
+        let row = Matcher.resolve(files, candidates: ["other.mov": [Candidate(phone(), fingerprint)]])[0]
+        XCTAssertNil(row.video)
+        XCTAssertNotNil(row.issue)
+        XCTAssertTrue(row.detail?.contains("Hidden") == true)
     }
 
     func testAmbiguousUnavailableAndReadOnlyAssetsCannotBeSelected() throws {

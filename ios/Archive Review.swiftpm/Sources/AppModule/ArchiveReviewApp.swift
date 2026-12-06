@@ -18,8 +18,6 @@ private struct ReviewView: View {
     @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
     @State private var importing = false
     @State private var confirming = false
-    @State private var alternateRow: ReviewRow?
-    @State private var alternateName = ""
     @Environment(\.openURL) private var openURL
 
     private var limited: Bool { PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited }
@@ -35,13 +33,13 @@ private struct ReviewView: View {
                     Text("PC export")
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("On Windows, choose Send manifest to iPhone. Keep the verified batch on your PC.")
+                        Text("On Windows, choose Sync manifest with iPhone before review and after removing videos.")
                         if let id = Bundle.main.bundleIdentifier {
                             Text("Bundle ID: " + id).textSelection(.enabled)
                         }
                     }
                 }
-                .disabled(model.scanning || model.submitting)
+                .disabled(model.scanning || model.submitting || model.needsSave)
 
                 Section {
                     Toggle("Import USB restores into Photos", isOn: $autoRestore)
@@ -64,8 +62,13 @@ private struct ReviewView: View {
                             Button("Stop verification") { model.cancelScan() }
                         } else {
                             Text(model.message).accessibilityLabel("Status. \(model.message)")
-                            Button("Verify again") { model.scan() }.disabled(model.submitting)
+                            if model.needsSave {
+                                Button("Retry saving removal record") { model.saveRemoval() }
+                            } else {
+                                Button("Verify again") { model.scan() }.disabled(model.submitting)
+                            }
                         }
+                        if let notice = model.pendingNotice { Text(notice).font(.footnote) }
                         if limited {
                             Text("Limited Photos access. Results cover only the videos available to this app.")
                             Button("Photos access settings") { openSettings() }
@@ -98,19 +101,23 @@ private struct ReviewView: View {
                                 .accessibilityAddTraits(model.selected.contains(row.id) ? .isSelected : [])
                             } else {
                                 FileRow(row: row, moved: moved)
-                                if !moved, row.file.issue == nil, row.issue != nil {
-                                    if !model.alternateName(for: row).isEmpty {
-                                        Text("Also searched: \(model.alternateName(for: row))").font(.caption)
-                                    }
-                                    Button("Try another Photos filename") {
-                                        alternateName = model.alternateName(for: row)
-                                        alternateRow = row
-                                    }
-                                }
+
                             }
                         }
                     } header: { Text("Exported videos") }
-                    .disabled(model.submitting)
+                    .disabled(model.submitting || model.needsSave)
+                }
+                if !model.removedFiles.isEmpty {
+                    Section {
+                        DisclosureGroup("Removed by Photos (\(model.removedFiles.count))") {
+                            ForEach(model.removedFiles) { file in
+                                VStack(alignment: .leading) {
+                                    Text(file.filename)
+                                    Text(file.id).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("Archive Review")
@@ -123,7 +130,7 @@ private struct ReviewView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.selected.isEmpty || model.submitting)
+                    .disabled(model.selected.isEmpty || model.submitting || model.needsSave)
                     .padding().background(.regularMaterial)
                 }
             }
@@ -140,28 +147,12 @@ private struct ReviewView: View {
                     model.submit(rows)
                 }
             }
-            .sheet(item: $alternateRow) { row in
-                NavigationStack {
-                    Form {
-                        Section {
-                            TextField("Filename including extension", text: $alternateName)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        } header: { Text("Photos filename for \(row.file.filename)") } footer: {
-                            Text("Use the filename shown in the video’s Info panel in Photos. Verification checks both names and compares the original bytes to your export.")
-                        }
-                        Button("Verify batch") {
-                            alternateRow = nil
-                            model.verifyAlternate(alternateName, for: row)
-                        }
-                    }.navigationTitle("Photos filename").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { alternateRow = nil } } }
-                }
-            }
             .alert("Archive Review", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } }
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }
         .tint(.green)
+        .onAppear { model.enableSync() }
         .task(id: "\(autoRestore)-\(preserveHidden)-\(restores.attempt)") {
             if autoRestore { await restores.run(preserveHidden: preserveHidden) }
         }
@@ -198,9 +189,6 @@ private struct FileRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.file.filename).font(.headline)
             Text(row.file.id).font(.caption).foregroundStyle(.secondary)
-            if let filename = row.matchedFilename {
-                Text("Photos filename: \(filename)").font(.caption)
-            }
             if moved {
                 Label("Removed by Photos", systemImage: "trash").font(.subheadline)
             } else if let issue = row.issue {

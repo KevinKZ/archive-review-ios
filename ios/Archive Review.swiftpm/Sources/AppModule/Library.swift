@@ -95,11 +95,9 @@ actor DeviceLibrary {
                    duration: asset.duration, editable: asset.canPerform(.delete) && !asset.sourceType.contains(.typeCloudShared))
     }
 
-    func scan(_ files: [ExportedVideo], network: Bool, alternateNames: [String: String],
+    func scan(_ files: [ExportedVideo], network: Bool,
               progress: @MainActor (String) -> Void) async throws -> [ReviewRow] {
-        let names = Set(files.filter { $0.issue == nil }.flatMap {
-            Matcher.lookupKeys(for: $0, alternate: alternateNames[$0.id])
-        })
+        let names = Set(files.filter { $0.issue == nil }.map { Matcher.key($0.filename) })
         if names.isEmpty { return Matcher.resolve(files, candidates: [:]) }
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
@@ -145,8 +143,7 @@ actor DeviceLibrary {
         }
         let access = status == .authorized ? "Full Photos access" : "Limited Photos access"
         let scope = "\(access) · searched \(videos.count) videos and \(livePhotos.count) Live Photos."
-        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope,
-                              alternateNames: alternateNames)
+        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope)
     }
 
     func moveToRecentlyDeleted(_ rows: [ReviewRow]) async throws {

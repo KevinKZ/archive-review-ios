@@ -40,11 +40,13 @@ private struct Manifest: Decodable {
     let selection: [String]
     let files: [File]
     let started_utc: String?
+    let usb_device_key: String?
 }
 
 public struct ExportBatch {
     public let videos: [ExportedVideo]
     public let started: Date?
+    public let sessionIdentity: String?
 }
 
 public enum ExportReader {
@@ -88,7 +90,8 @@ public enum ExportReader {
             format.formatOptions = [.withInternetDateTime]
             return format.date(from: timestamp)
         }
-        return ExportBatch(videos: videos, started: started)
+        return ExportBatch(videos: videos, started: started,
+                           sessionIdentity: batch.started_utc.map { (batch.usb_device_key ?? "") + "\n" + $0 })
     }
 }
 
@@ -144,12 +147,11 @@ public struct ReviewRow: Identifiable {
     public var video: PhoneVideo?
     public var issue: String?
     public var detail: String?
-    public var matchedFilename: String?
     public var id: String { file.id }
 
     public func stillMatches(_ current: PhoneVideo, originalNames: [String]) -> Bool {
         issue == nil && current.editable && video == current &&
-            originalNames.contains { Matcher.key($0) == Matcher.key(matchedFilename ?? file.filename) }
+            originalNames.contains { Matcher.key($0) == Matcher.key(file.filename) }
     }
 }
 
@@ -162,26 +164,18 @@ public enum Matcher {
         return stem.replacingOccurrences(of: "^img_e(?=[0-9]+$)", with: "img_", options: .regularExpression)
     }
 
-    public static func lookupKeys(for file: ExportedVideo, alternate: String?) -> [String] {
-        let primary = key(file.filename)
-        guard let alternate, !alternate.isEmpty, key(alternate) != primary else { return [primary] }
-        return [primary, key(alternate)]
-    }
-
     public static func resolve(_ exports: [ExportedVideo], candidates: [String: [Candidate]],
-                               observations: [String: Set<String>] = [:], searchScope: String = "",
-                               alternateNames: [String: String] = [:]) -> [ReviewRow] {
+                               observations: [String: Set<String>] = [:], searchScope: String = "") -> [ReviewRow] {
         var rows = exports.map { file -> ReviewRow in
             var row = ReviewRow(file: file, issue: file.issue)
             guard row.issue == nil, let expected = file.fingerprint else { return row }
-            let keys = lookupKeys(for: file, alternate: alternateNames[file.id])
-            let named = keys.flatMap { candidates[$0] ?? [] }
+            let named = candidates[key(file.filename)] ?? []
             let exact = named.filter { $0.fingerprint == expected }
             if named.isEmpty {
                 row.issue = "No standalone original found under this filename."
-                let observed = Set(keys.flatMap { observations[nameFamily($0)] ?? [] })
+                let observed = observations[nameFamily(file.filename)] ?? []
                 let explanation = observed.isEmpty
-                    ? ["Check Hidden in Photos. A locked Hidden album can exclude videos even with Full Access. If the import name differs, try its Photos filename."]
+                    ? ["Check Hidden in Photos. A locked Hidden album can exclude videos even with Full Access. If this video is hidden, unhide it and verify again."]
                     : observed.sorted()
                 row.detail = ([searchScope] + explanation).filter { !$0.isEmpty }.joined(separator: "\n")
             }
@@ -198,10 +192,7 @@ public enum Matcher {
             else {
                 row.video = exact[0].video
                 row.detail = exact[0].readDetail
-                if let alternate = alternateNames[file.id], keys.count == 2,
-                   !(candidates[key(file.filename)] ?? []).contains(where: { $0.fingerprint == expected }) {
-                    row.matchedFilename = alternate
-                }
+
             }
             return row
         }
