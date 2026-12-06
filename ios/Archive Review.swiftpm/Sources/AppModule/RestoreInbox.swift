@@ -1,0 +1,132 @@
+import CryptoKit
+import Foundation
+import Photos
+import SwiftUI
+
+// Windows publishes a finished video by rename into Restore Inbox/<sha256>/.
+// Only this queue is consumed. Manifests and manually transferred files stay separate.
+private actor RestoreInbox {
+    static let shared = RestoreInbox()
+    private var failed = Set<URL>()
+
+    func retryFailures() { failed.removeAll() }
+
+    private func originalDigest(_ file: URL) throws -> String {
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        var hash = SHA256()
+        while let bytes = try input.read(upToCount: 1024 * 1024), !bytes.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: bytes)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    func next() throws -> String? {
+        let fm = FileManager.default
+        let inbox = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Restore Inbox")
+        try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let jobs = try fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                              options: [.skipsHiddenFiles])
+        for job in jobs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let digest = job.lastPathComponent
+            guard digest.utf8.count == 64, digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                  !failed.contains(job) else { continue }
+            let values = try job.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink != true else { continue }
+            let done = job.appendingPathComponent("imported.receipt")
+            if fm.fileExists(atPath: done.path) { continue }
+            let pending = job.appendingPathComponent("pending.receipt")
+            do {
+                if fm.fileExists(atPath: pending.path) {
+                    let id = try String(contentsOf: pending, encoding: .utf8)
+                    guard !id.isEmpty, PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).count == 1 else {
+                        throw ReviewError("An earlier import was interrupted. Check Recently Saved before retrying this video.")
+                    }
+                    try fm.moveItem(at: pending, to: done)
+                    return "Confirmed a previous import in Photos."
+                }
+                let files = try fm.contentsOfDirectory(at: job, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                                                       options: [.skipsHiddenFiles]).filter {
+                    ["mov", "mp4", "m4v"].contains($0.pathExtension.lowercased())
+                }
+                guard let file = files.first else { continue }
+                let attrs = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard files.count == 1, attrs.isRegularFile == true, attrs.isSymbolicLink != true,
+                      try originalDigest(file) == digest else {
+                    throw ReviewError("The received video failed verification against the PC export.")
+                }
+                try Task.checkCancellation()
+                // A durable pending receipt prevents a second creation if the process
+                // stops between the Photos commit and publication of the final receipt.
+                try Data().write(to: pending, options: .withoutOverwriting)
+                do {
+                    try PHPhotoLibrary.shared().performChangesAndWait {
+                        let request = PHAssetCreationRequest.forAsset()
+                        let options = PHAssetResourceCreationOptions()
+                        options.originalFilename = file.lastPathComponent
+                        options.shouldMoveFile = true
+                        request.addResource(with: .video, fileURL: file, options: options)
+                        if let id = request.placeholderForCreatedAsset?.localIdentifier {
+                            try? id.write(to: pending, atomically: true, encoding: .utf8)
+                        }
+                    }
+                } catch {
+                    // Photos declined the transaction. Leave the source for a retry.
+                    try fm.removeItem(at: pending)
+                    throw error
+                }
+                try fm.moveItem(at: pending, to: done)
+                return "Imported \(file.lastPathComponent) into Photos."
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failed.insert(job)
+                throw error
+            }
+        }
+        return nil
+    }
+}
+
+struct RestoreControls: View {
+    @AppStorage("automaticUSBRestores") private var enabled = false
+    @Environment(\.scenePhase) private var phase
+    @State private var message = ""
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Section {
+            Toggle("Import USB restores into Photos", isOn: $enabled)
+            if enabled {
+                Text(message.isEmpty ? "Waiting for Windows. Keep Archive Review open." : message)
+                    .font(.footnote)
+                if let failure {
+                    Text(failure).font(.footnote)
+                    Button("Retry failed imports") { attempt += 1 }
+                }
+            }
+        } header: { Text("Restore from PC") }
+        .task(id: "\(enabled)-\(phase == .active)-\(attempt)") {
+            guard enabled, phase == .active else { return }
+            let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            guard status == .authorized || status == .limited else {
+                failure = "Allow Photos access in Settings, then retry."
+                return
+            }
+            await RestoreInbox.shared.retryFailures()
+            failure = nil
+            while !Task.isCancelled {
+                do {
+                    if let result = try await RestoreInbox.shared.next() {
+                        message = result
+                        continue
+                    }
+                } catch is CancellationError { return }
+                catch { failure = error.localizedDescription }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+}

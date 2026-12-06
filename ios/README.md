@@ -27,6 +27,12 @@ If you want to review the same synced library on your iPad, you can also try ope
    You can also drag **manifest.json** into **Apple Devices → Files → Archive Review** and use the same button. [Apple Devices file sharing guide](https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows)
 3. Alternatively, use **Open PC manifest** to choose a JSON file already accessible in Files. You can rename manifests to distinguish batches when using the picker.
 
+## Restore exported videos into Photos
+
+In Archive Review turn on **Import USB restores into Photos** once and keep the companion open. In the Windows app click **Restore to iPhone…** and select original MOV, MP4, or M4V files in a verified export. Windows queues the selected originals over USB. The companion verifies each SHA-256, hands the original file to Photos, and records a receipt after Photos commits the import. Reopening the companion resumes the queue. The manual **Restore Test** folder stays separate.
+
+Open **Recently Saved** in Photos to find the new assets. The movie carries its embedded date and GPS tags. Album membership, separate edit instructions, and library-only changes are outside this original-file import. Automatic retry protection covers transfers through this queue; a previous manual save is a separate import.
+
 ## Review and confirm
 
 1. Allow Photos access. Full access lets the app check for duplicates throughout the accessible library. With limited access it can compare only the videos you shared with it.

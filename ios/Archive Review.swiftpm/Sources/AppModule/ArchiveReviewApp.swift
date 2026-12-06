@@ -40,6 +40,8 @@ private struct ReviewView: View {
                 }
                 .disabled(model.scanning || model.submitting)
 
+                RestoreControls()
+
                 if model.hasBatch || model.scanning {
                     Section {
                         if model.scanning {
