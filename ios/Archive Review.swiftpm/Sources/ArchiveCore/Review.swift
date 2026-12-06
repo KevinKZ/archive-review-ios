@@ -195,7 +195,10 @@ public enum Matcher {
                     candidate.readDetail.map { failed.count == 1 ? $0 : "Unreadable original \(index + 1): \($0)" }
                 }.joined(separator: "\n")
             }
-            else if exact.isEmpty { row.issue = "Original bytes differ from the export" }
+            else if exact.isEmpty {
+                row.issue = "Original bytes differ from the export"
+                row.historicallyAbsent = file.historicalReview?.state == "inferred_removed"
+            }
             else if Set(exact.map { $0.video.id }).count != 1 { row.issue = "Multiple Photos items contain this exact original" }
             else if !exact[0].video.editable { row.issue = "Photos does not allow deletion of this item" }
             else {

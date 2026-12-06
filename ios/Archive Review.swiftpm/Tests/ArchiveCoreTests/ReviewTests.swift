@@ -44,6 +44,12 @@ final class ReviewTests: XCTestCase {
         var row = record(first)
         row["historical_review"] = ["state":"inferred_removed", "checked_utc":"2026-12-01T12:00:00Z", "reason":"Checked USB and catalog."]
         let exports = try read([first], [row])
+        let reused = Candidate(phone("reused"), Fingerprint(3, String(repeating: "f", count: 64)))
+        let collision = Matcher.resolve(exports, candidates: ["img_0001.mov": [reused]])[0]
+        XCTAssertTrue(collision.historicallyAbsent)
+        XCTAssertNil(collision.video)
+        let uncertain = Matcher.resolve(exports, candidates: ["img_0001.mov": [reused, Candidate(phone(), nil)]])[0]
+        XCTAssertFalse(uncertain.historicallyAbsent)
         XCTAssertTrue(Matcher.resolve(exports, candidates: [:])[0].historicallyAbsent)
         XCTAssertFalse(Matcher.resolve(exports, candidates: [:], observations: ["img_0001":["Live Photo"]])[0].historicallyAbsent)
         for fp in [Optional(fingerprint), nil] {
