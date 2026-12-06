@@ -1,5 +1,11 @@
 name: Build Archive Review for iPhone
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      run_simulator_tests:
+        description: Run the automatic Photos import simulator test
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -50,5 +56,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Test automatic Photos import on a simulator
+        if: inputs.run_simulator_tests
         working-directory: ios
         run: bash Tests/check-restore.sh

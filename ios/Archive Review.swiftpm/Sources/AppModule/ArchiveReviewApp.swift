@@ -79,32 +79,18 @@ private struct ReviewView: View {
                 }
                 if !model.rows.isEmpty {
                     Section {
-                        if !model.available.isEmpty {
-                            Button(model.selected.count == model.available.count ? "Clear selection" : "Select all matches") {
-                                model.selected = model.selected.count == model.available.count ? [] : Set(model.available.map(\.id))
-                            }
-                        }
-                        ForEach(model.rows) { row in
-                            let moved = model.completed.contains(row.id)
-                            if row.video != nil && !moved {
-                                Button {
-                                    if !model.selected.insert(row.id).inserted { model.selected.remove(row.id) }
-                                } label: {
-                                    HStack {
-                                        FileRow(row: row, moved: false)
-                                        Spacer()
-                                        Image(systemName: model.selected.contains(row.id) ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(model.selected.contains(row.id) ? Color.accentColor : .secondary)
+                        ForEach(ReviewGroup.sections(for: model.rows)) { group in
+                            DisclosureGroup("\(group.id.rawValue) (\(group.rows.count))") {
+                                if group.id == .verified {
+                                    Button(model.selected.count == group.rows.count ? "Clear selection" : "Select all matches") {
+                                        model.selected = model.selected.count == group.rows.count ? [] : Set(group.rows.map(\.id))
                                     }
+                                    .buttonStyle(.borderless)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(model.selected.contains(row.id) ? .isSelected : [])
-                            } else {
-                                FileRow(row: row, moved: moved)
-
+                                ForEach(group.rows) { row in reviewEntry(row) }
                             }
                         }
-                    } header: { Text("Exported videos") }
+                    } header: { Text("Review by status") }
                     .disabled(model.submitting || model.needsSave)
                 }
                 if !model.historicalRows.isEmpty {
@@ -173,6 +159,28 @@ private struct ReviewView: View {
         }
     }
 
+    @ViewBuilder
+    private func reviewEntry(_ row: ReviewRow) -> some View {
+        if row.video != nil && !model.completed.contains(row.id) {
+            let selected = model.selected.contains(row.id)
+            Button {
+                if !model.selected.insert(row.id).inserted { model.selected.remove(row.id) }
+            } label: {
+                HStack {
+                    FileRow(row: row)
+                    Spacer()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.accentColor : .secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        } else {
+            FileRow(row: row)
+        }
+    }
+
     private func openSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
@@ -199,14 +207,11 @@ private struct ReviewView: View {
 
 private struct FileRow: View {
     let row: ReviewRow
-    let moved: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.file.filename).font(.headline)
             Text(row.file.id).font(.caption).foregroundStyle(.secondary)
-            if moved {
-                Label("Removed by Photos", systemImage: "trash").font(.subheadline)
-            } else if let issue = row.issue {
+            if let issue = row.issue, row.status != .missing, row.status != .different {
                 Text(issue).font(.subheadline).foregroundStyle(.secondary)
             } else if let video = row.video, let fingerprint = row.file.fingerprint {
                 let size = ByteCountFormatter.string(fromByteCount: fingerprint.bytes, countStyle: .file)
@@ -216,7 +221,7 @@ private struct FileRow: View {
                     Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if !moved, let detail = row.detail, !detail.isEmpty {
+            if let detail = row.detail, !detail.isEmpty {
                 let note = Text(detail).font(.caption).foregroundStyle(.secondary)
                 if row.issue != nil { note.textSelection(.enabled) } else { note }
             }
@@ -241,7 +246,7 @@ private struct ConfirmationView: View {
                                 HStack(spacing: 12) {
                                     VideoThumbnail(assetID: video.id)
                                         .overlay { Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.white).shadow(radius: 2) }
-                                    FileRow(row: row, moved: false)
+                                    FileRow(row: row)
                                 }
                             }.accessibilityHint("Play video")
                         }

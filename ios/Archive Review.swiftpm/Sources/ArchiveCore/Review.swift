@@ -6,11 +6,32 @@ public struct Fingerprint: Hashable {
     public init(_ bytes: Int64, _ sha256: String) { self.bytes = bytes; self.sha256 = sha256 }
 }
 
+public enum ReviewStatus: String, CaseIterable {
+    case verified = "Verified matches"
+    case archive = "PC archive unverified"
+    case different = "Original bytes differ"
+    case missing = "Original not found"
+    case related = "Related photo or video component"
+    case unreadable = "Original could not be read"
+    case ambiguous = "Ambiguous matches"
+    case readOnly = "Deletion unavailable"
+}
+
+struct ReviewProblem {
+    let status: ReviewStatus
+    let message: String
+    init(_ status: ReviewStatus, _ message: String) {
+        self.status = status
+        self.message = message
+    }
+}
+
 public struct ExportedVideo: Identifiable {
     public let id: String      // Full DCIM path from the PC manifest
     public let filename: String
     public let fingerprint: Fingerprint?
-    public let issue: String?
+    let problem: ReviewProblem?
+    public var issue: String? { problem?.message }
     public var historicalReview: HistoricalReview?
 }
 
@@ -81,14 +102,14 @@ public enum ExportReader {
         }
         let videos = try batch.selection.map { path in
             guard let row = byPath[path] else { throw InvalidBatch("A selected video is missing from the manifest.") }
-            let issue: String?
-            if row.historical_review?.state == "pc_unverified" { issue = "PC archive failed its latest verification" }
-            else if row.fingerprint == nil { issue = "PC export was not verified" }
-            else if incomplete.contains(row.group) { issue = "Related export file was not verified" }
-            else if groupsWithStills.contains(row.group) { issue = "Export includes a matching still image. This may be a Live Photo." }
-            else { issue = nil }
+            let problem: ReviewProblem?
+            if row.historical_review?.state == "pc_unverified" { problem = ReviewProblem(.archive, "PC archive failed its latest verification") }
+            else if row.fingerprint == nil { problem = ReviewProblem(.archive, "PC export was not verified") }
+            else if incomplete.contains(row.group) { problem = ReviewProblem(.archive, "Related export file was not verified") }
+            else if groupsWithStills.contains(row.group) { problem = ReviewProblem(.related, "Export includes a matching still image. This may be a Live Photo.") }
+            else { problem = nil }
             return ExportedVideo(id: path, filename: (path as NSString).lastPathComponent,
-                                 fingerprint: row.fingerprint, issue: issue, historicalReview: row.historical_review)
+                                 fingerprint: row.fingerprint, problem: problem, historicalReview: row.historical_review)
         }
         let started = batch.started_utc.flatMap { timestamp in
             let format = ISO8601DateFormatter()
@@ -152,7 +173,9 @@ public struct Candidate {
 public struct ReviewRow: Identifiable {
     public let file: ExportedVideo
     public var video: PhoneVideo?
-    public var issue: String?
+    var problem: ReviewProblem?
+    public var issue: String? { problem?.message }
+    public var status: ReviewStatus { problem?.status ?? .verified }
     public var detail: String?
     public var historicallyAbsent = false
     public var id: String { file.id }
@@ -160,6 +183,18 @@ public struct ReviewRow: Identifiable {
     public func stillMatches(_ current: PhoneVideo, originalNames: [String]) -> Bool {
         issue == nil && current.editable && video == current &&
             originalNames.contains { Matcher.key($0) == Matcher.key(file.filename) }
+    }
+}
+
+public struct ReviewGroup: Identifiable {
+    public let id: ReviewStatus
+    public let rows: [ReviewRow]
+
+    public static func sections(for rows: [ReviewRow]) -> [ReviewGroup] {
+        let grouped = Dictionary(grouping: rows, by: \.status)
+        return ReviewStatus.allCases.compactMap { status in
+            grouped[status].map { ReviewGroup(id: status, rows: $0) }
+        }
     }
 }
 
@@ -173,34 +208,31 @@ public enum Matcher {
     }
 
     public static func resolve(_ exports: [ExportedVideo], candidates: [String: [Candidate]],
-                               observations: [String: Set<String>] = [:], searchScope: String = "") -> [ReviewRow] {
+                               observations: [String: Set<String>] = [:]) -> [ReviewRow] {
         var rows = exports.map { file -> ReviewRow in
-            var row = ReviewRow(file: file, issue: file.issue)
+            var row = ReviewRow(file: file, problem: file.problem)
             guard row.issue == nil, let expected = file.fingerprint else { return row }
             let named = candidates[key(file.filename)] ?? []
             let exact = named.filter { $0.fingerprint == expected }
             if named.isEmpty {
-                row.issue = "No standalone original found under this filename."
                 let observed = observations[nameFamily(file.filename)] ?? []
+                row.problem = ReviewProblem(observed.isEmpty ? .missing : .related, "No standalone original found under this filename.")
                 row.historicallyAbsent = observed.isEmpty && file.historicalReview?.state == "inferred_removed"
-                let explanation = observed.isEmpty
-                    ? ["Check Hidden in Photos. A locked Hidden album can exclude videos even with Full Access. If this video is hidden, unhide it and verify again."]
-                    : observed.sorted()
-                row.detail = ([searchScope] + explanation).filter { !$0.isEmpty }.joined(separator: "\n")
+                row.detail = observed.isEmpty ? nil : observed.sorted().joined(separator: "\n")
             }
             else if named.contains(where: { $0.fingerprint == nil }) {
                 let failed = named.filter { $0.fingerprint == nil }
-                row.issue = "Photos could not read \(failed.count) of \(named.count) same-name originals."
+                row.problem = ReviewProblem(.unreadable, "Photos could not read \(failed.count) of \(named.count) same-name originals.")
                 row.detail = failed.enumerated().compactMap { index, candidate in
                     candidate.readDetail.map { failed.count == 1 ? $0 : "Unreadable original \(index + 1): \($0)" }
                 }.joined(separator: "\n")
             }
             else if exact.isEmpty {
-                row.issue = "Original bytes differ from the export"
+                row.problem = ReviewProblem(.different, "Original bytes differ from the export")
                 row.historicallyAbsent = file.historicalReview?.state == "inferred_removed"
             }
-            else if Set(exact.map { $0.video.id }).count != 1 { row.issue = "Multiple Photos items contain this exact original" }
-            else if !exact[0].video.editable { row.issue = "Photos does not allow deletion of this item" }
+            else if Set(exact.map { $0.video.id }).count != 1 { row.problem = ReviewProblem(.ambiguous, "Multiple Photos items contain this exact original") }
+            else if !exact[0].video.editable { row.problem = ReviewProblem(.readOnly, "Photos does not allow deletion of this item") }
             else {
                 row.video = exact[0].video
                 row.detail = exact[0].readDetail
@@ -212,7 +244,7 @@ public enum Matcher {
         for i in rows.indices {
             if let asset = rows[i].video, counts[asset.id, default: 0] > 1 {
                 rows[i].video = nil
-                rows[i].issue = "Two exported paths refer to the same Photos item"
+                rows[i].problem = ReviewProblem(.ambiguous, "Two exported paths refer to the same Photos item")
             }
         }
         return rows

@@ -165,11 +165,11 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(family, Matcher.nameFamily("IMG_0001.mp4"))
         XCTAssertNotEqual(family, Matcher.nameFamily("IMG_0010.MOV"))
         let note = "Photos lists IMG_0001.MOV as Live Photo motion component."
-        let scope = "Full Photos access"
-        let row = Matcher.resolve(files, candidates: [:], observations: [family: [note]], searchScope: scope)[0]
+        let row = Matcher.resolve(files, candidates: [:], observations: [family: [note]])[0]
         XCTAssertNil(row.video)
         XCTAssertNotNil(row.issue)
-        XCTAssertEqual(row.detail, "\(scope)\n\(note)")
+        XCTAssertEqual(row.status, .related)
+        XCTAssertEqual(row.detail, note)
     }
 
     func testUnreadableDuplicatePreservesSpecificFailureAndBlocksApproval() throws {
@@ -226,7 +226,31 @@ final class ReviewTests: XCTestCase {
         let row = Matcher.resolve(files, candidates: ["other.mov": [Candidate(phone(), fingerprint)]])[0]
         XCTAssertNil(row.video)
         XCTAssertNotNil(row.issue)
-        XCTAssertTrue(row.detail?.contains("Hidden") == true)
+        XCTAssertEqual(row.status, .missing)
+        XCTAssertNil(row.detail)
+    }
+
+    func testStatusGroupsCoverAllRowsInStableOrder() throws {
+        let paths = (0..<9).map { "/DCIM/100APPLE/clip\($0).mov" }
+        var records = paths.map { record($0) }
+        records[1]["status"] = "failed"
+        let files = try read(paths, records)
+        let candidates = [
+            "clip0.mov": [Candidate(phone("a"), fingerprint)],
+            "clip2.mov": [Candidate(phone("b"), Fingerprint(4, digest))],
+            "clip5.mov": [Candidate(phone("c"), nil)],
+            "clip6.mov": [Candidate(phone("d"), fingerprint), Candidate(phone("e"), fingerprint)],
+            "clip7.mov": [Candidate(phone("f", editable: false), fingerprint)],
+            "clip8.mov": [Candidate(phone("g"), fingerprint)]
+        ]
+        let rows = Matcher.resolve(files, candidates: candidates, observations: ["clip4": ["Live Photo motion component"]])
+        let groups = ReviewGroup.sections(for: rows)
+        XCTAssertEqual(groups.map(\.id), [.verified, .archive, .different, .missing, .related, .unreadable, .ambiguous, .readOnly])
+        XCTAssertEqual(groups.map { $0.rows.count }, [2, 1, 1, 1, 1, 1, 1, 1])
+        XCTAssertEqual(groups[0].rows.map(\.id), [paths[0], paths[8]])
+        XCTAssertEqual(Set(groups.flatMap { $0.rows.map(\.id) }), Set(paths))
+        XCTAssertTrue(groups.dropFirst().flatMap(\.rows).allSatisfy { $0.video == nil })
+        XCTAssertTrue(ReviewGroup.sections(for: []).isEmpty)
     }
 
     func testAmbiguousUnavailableAndReadOnlyAssetsCannotBeSelected() throws {

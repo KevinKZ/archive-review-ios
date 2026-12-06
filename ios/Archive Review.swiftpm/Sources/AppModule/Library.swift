@@ -141,9 +141,7 @@ actor DeviceLibrary {
             try Task.checkCancellation()
             candidates[Matcher.key(resource.originalFilename), default: []].append(candidate)
         }
-        let access = status == .authorized ? "Full Photos access" : "Limited Photos access"
-        let scope = "\(access) · searched \(videos.count) videos and \(livePhotos.count) Live Photos."
-        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope)
+        return Matcher.resolve(files, candidates: candidates, observations: observations)
     }
 
     func moveToRecentlyDeleted(_ rows: [ReviewRow]) async throws {
