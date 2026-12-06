@@ -41,6 +41,10 @@ private struct ReviewView: View {
                 }
                 .disabled(model.scanning || model.submitting || model.needsSave)
 
+                NavigationLink("Photos video exports and flattening") {
+                    PhotosExportView(network: model.network)
+                }
+
                 Section {
                     Toggle("Import USB restores into Photos", isOn: $autoRestore)
                         .accessibilityIdentifier("enableUSBRestores")

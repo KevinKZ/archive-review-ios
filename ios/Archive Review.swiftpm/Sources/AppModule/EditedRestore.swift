@@ -27,10 +27,10 @@ private func importSet(_ resources: [MovieResource]) throws -> [MovieResource] {
 
 // An edited movie may have a virtual current version without a full-size resource.
 // Ask Photos to render it, so its color, tone, trim and audio mix are all applied.
-private func renderCurrent(_ asset: PHAsset, to file: URL) async throws {
+func renderCurrent(_ asset: PHAsset, to file: URL, network: Bool = true) async throws {
     let options = PHVideoRequestOptions()
     options.version = .current
-    options.isNetworkAccessAllowed = true
+    options.isNetworkAccessAllowed = network
     options.deliveryMode = .highQualityFormat
     let session: AVAssetExportSession = try await withCheckedThrowingContinuation { continuation in
         PHImageManager.default().requestExportSession(forVideo: asset, options: options,
@@ -47,7 +47,7 @@ private func renderCurrent(_ asset: PHAsset, to file: URL) async throws {
     guard abs(seconds - asset.duration) < 0.05 else { throw ReviewError("Photos rendered a different duration.") }
 }
 
-private func movieHash(_ file: URL) throws -> String {
+func movieHash(_ file: URL) throws -> String {
     let stream = try FileHandle(forReadingFrom: file)
     defer { try? stream.close() }
     var hash = SHA256()
