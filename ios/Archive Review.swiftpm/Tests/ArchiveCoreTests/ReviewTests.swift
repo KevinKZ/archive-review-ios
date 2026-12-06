@@ -105,6 +105,69 @@ final class ReviewTests: XCTestCase {
         }
     }
 
+    func testDifferentResourceRolesAndNamesAreDiagnosticOnly() throws {
+        let files = try read([first], [record(first)])
+        let family = Matcher.nameFamily(files[0].filename)
+        XCTAssertEqual(family, Matcher.nameFamily("IMG_E0001.mov"))
+        XCTAssertEqual(family, Matcher.nameFamily("IMG_0001.mp4"))
+        XCTAssertNotEqual(family, Matcher.nameFamily("IMG_0010.MOV"))
+        let note = "Photos lists IMG_0001.MOV as Live Photo motion component."
+        let scope = "Full Photos access"
+        let row = Matcher.resolve(files, candidates: [:], observations: [family: [note]], searchScope: scope)[0]
+        XCTAssertNil(row.video)
+        XCTAssertNotNil(row.issue)
+        XCTAssertEqual(row.detail, "\(scope)\n\(note)")
+    }
+
+    func testUnreadableDuplicatePreservesSpecificFailureAndBlocksApproval() throws {
+        let blocked = try match([Candidate(phone(), fingerprint), Candidate(phone("B"), nil, detail: "Read error 123")])
+        XCTAssertNil(blocked.video)
+        XCTAssertEqual(blocked.detail, "Read error 123")
+        XCTAssertTrue(blocked.issue?.contains("1 of 2") == true)
+        let matched = try match([Candidate(phone(), fingerprint, detail: "Original read locally.")])
+        XCTAssertEqual(matched.video, phone())
+        XCTAssertEqual(matched.detail, "Original read locally.")
+    }
+
+    func testReadsLocalFirstAndRetriesOnlyWithConsent() async throws {
+        struct ReadError: Error {}
+        for allowDownloads in [false, true] {
+            for needsNetwork in [false, true] {
+                var attempts: [Bool] = []
+                let result = try await Candidate.verify(phone(), allowDownloads: allowDownloads, describe: { _ in
+                    (needsNetwork, "Test read error")
+                }) { network in
+                    attempts.append(network)
+                    guard network else { throw ReadError() }
+                    return self.fingerprint
+                }
+                XCTAssertEqual(attempts, allowDownloads ? [false, true] : [false])
+                XCTAssertEqual(result.fingerprint, allowDownloads ? fingerprint : nil)
+                if !needsNetwork { XCTAssertTrue(result.readDetail?.contains("Test read error") == true) }
+                if needsNetwork && allowDownloads { XCTAssertTrue(result.readDetail?.contains("required a download") == true) }
+            }
+        }
+        var attempts: [Bool] = []
+        let local = try await Candidate.verify(phone(), allowDownloads: true, describe: { _ in (false, "") }) { network in
+            attempts.append(network)
+            return self.fingerprint
+        }
+        XCTAssertEqual(attempts, [false])
+        XCTAssertEqual(local.fingerprint, fingerprint)
+    }
+
+    func testBothReadErrorsSurviveFailedRetry() async throws {
+        let result = try await Candidate.verify(phone(), allowDownloads: true, describe: { error in
+            let code = (error as NSError).code
+            return (code == 1, "Error \(code)")
+        }) { network in
+            throw NSError(domain: "Test", code: network ? 2 : 1)
+        }
+        XCTAssertNil(result.fingerprint)
+        XCTAssertTrue(result.readDetail?.contains("Error 1") == true)
+        XCTAssertTrue(result.readDetail?.contains("Error 2") == true)
+    }
+
     func testAmbiguousUnavailableAndReadOnlyAssetsCannotBeSelected() throws {
         let exact = Candidate(phone(), fingerprint)
         let cases: [[Candidate]] = [[], [exact, Candidate(phone("B"), fingerprint)],

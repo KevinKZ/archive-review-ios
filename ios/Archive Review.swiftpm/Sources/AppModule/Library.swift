@@ -55,7 +55,41 @@ private final class ResourceRead: @unchecked Sendable {
     }
 }
 
+func libraryFetchOptions() -> PHFetchOptions {
+    let options = PHFetchOptions()
+    options.includeHiddenAssets = true
+    options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
+    return options
+}
+
+struct PhotosFailure {
+    let needsNetwork: Bool
+    let description: String
+
+    init(_ error: Error) {
+        var chain = [error as NSError]
+        while let next = chain.last?.userInfo[NSUnderlyingErrorKey] as? NSError,
+              chain.count < 8, !chain.contains(where: { $0 === next }) {
+            chain.append(next)
+        }
+        needsNetwork = chain.contains {
+            $0.domain == PHPhotosErrorDomain && $0.code == PHPhotosError.Code.networkAccessRequired.rawValue
+        }
+        description = chain.map { "\($0.localizedDescription) (\($0.domain) \($0.code))" }.joined(separator: " → ")
+    }
+}
+
 actor DeviceLibrary {
+    private func videoRole(_ type: PHAssetResourceType) -> String? {
+        switch type {
+        case .video: return "original video"
+        case .fullSizeVideo: return "edited video"
+        case .adjustmentBaseVideo: return "base video for edits"
+        case .pairedVideo, .fullSizePairedVideo, .adjustmentBasePairedVideo: return "Live Photo motion component"
+        default: return nil
+        }
+    }
+
     private func snapshot(_ asset: PHAsset) -> PhoneVideo {
         PhoneVideo(id: asset.localIdentifier, captured: asset.creationDate, modified: asset.modificationDate,
                    duration: asset.duration, editable: asset.canPerform(.delete) && !asset.sourceType.contains(.typeCloudShared))
@@ -69,17 +103,27 @@ actor DeviceLibrary {
         guard status == .authorized || status == .limited else {
             throw ReviewError("Allow Photos access in Settings to compare your exported videos.")
         }
-        let options = PHFetchOptions()
-        options.includeHiddenAssets = true
-        let assets = PHAsset.fetchAssets(with: .video, options: options)
+        let families = Set(files.map { Matcher.nameFamily($0.filename) })
+        let videos = PHAsset.fetchAssets(with: .video, options: libraryFetchOptions())
+        let liveOptions = libraryFetchOptions()
+        liveOptions.predicate = NSPredicate(format: "(mediaSubtype & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
+        let livePhotos = PHAsset.fetchAssets(with: .image, options: liveOptions)
+        var observations: [String: Set<String>] = [:]
         var reads: [(PhoneVideo, PHAssetResource)] = []
-        for i in 0..<assets.count {
-            try Task.checkCancellation()
-            if i % 100 == 0 { await progress("Searching \(i + 1) of \(assets.count) accessible videos…") }
-            let asset = assets.object(at: i)
-            for resource in PHAssetResource.assetResources(for: asset) where resource.type == .video {
-                if names.contains(Matcher.key(resource.originalFilename)) {
-                    reads.append((snapshot(asset), resource))
+        for (assets, label) in [(videos, "videos"), (livePhotos, "Live Photos")] {
+            for i in 0..<assets.count {
+                try Task.checkCancellation()
+                if i % 100 == 0 { await progress("Searching \(i + 1) of \(assets.count) \(label)…") }
+                let asset = assets.object(at: i)
+                for resource in PHAssetResource.assetResources(for: asset) {
+                    guard let role = videoRole(resource.type) else { continue }
+                    let filename = resource.originalFilename
+                    let family = Matcher.nameFamily(filename)
+                    guard families.contains(family) else { continue }
+                    observations[family, default: []].insert("Photos lists \(filename) as \(role).")
+                    if asset.mediaType == .video, resource.type == .video, names.contains(Matcher.key(filename)) {
+                        reads.append((snapshot(asset), resource))
+                    }
                 }
             }
         }
@@ -88,11 +132,18 @@ actor DeviceLibrary {
             try Task.checkCancellation()
             let (asset, resource) = pair
             await progress("Verifying \(index + 1) of \(reads.count) · \(resource.originalFilename)")
-            let fingerprint = try? await ResourceRead().read(resource, network: network)
+            let candidate = try await Candidate.verify(asset, allowDownloads: network, describe: {
+                let failure = PhotosFailure($0)
+                return (failure.needsNetwork, failure.description)
+            }) { allowNetwork in
+                try await ResourceRead().read(resource, network: allowNetwork)
+            }
             try Task.checkCancellation()
-            candidates[Matcher.key(resource.originalFilename), default: []].append(Candidate(asset, fingerprint))
+            candidates[Matcher.key(resource.originalFilename), default: []].append(candidate)
         }
-        return Matcher.resolve(files, candidates: candidates)
+        let access = status == .authorized ? "Full Photos access" : "Limited Photos access"
+        let scope = "\(access) · searched \(videos.count) videos and \(livePhotos.count) Live Photos."
+        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope)
     }
 
     func moveToRecentlyDeleted(_ rows: [ReviewRow]) async throws {
@@ -103,9 +154,7 @@ actor DeviceLibrary {
         let ids = rows.compactMap(\.video?.id)
         guard !rows.isEmpty, ids.count == rows.count, Set(ids).count == ids.count,
               rows.allSatisfy({ $0.issue == nil }) else { throw ReviewError("Review the matches again.") }
-        let options = PHFetchOptions()
-        options.includeHiddenAssets = true
-        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options)
+        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: libraryFetchOptions())
         var current: [String: PHAsset] = [:]
         fetched.enumerateObjects { asset, _, _ in current[asset.localIdentifier] = asset }
         var approved: [PHAsset] = []

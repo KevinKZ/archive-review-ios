@@ -107,7 +107,7 @@ private struct ReviewView: View {
                 }
             }
             .sheet(isPresented: $confirming) {
-                ConfirmationView(rows: model.selection) { rows in
+                ConfirmationView(rows: model.selection, allowDownloads: model.network) { rows in
                     confirming = false
                     model.submit(rows)
                 }
@@ -162,12 +162,17 @@ private struct FileRow: View {
                     Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if !moved, let detail = row.detail, !detail.isEmpty {
+                let note = Text(detail).font(.caption).foregroundStyle(.secondary)
+                if row.issue != nil { note.textSelection(.enabled) } else { note }
+            }
         }.padding(.vertical, 3)
     }
 }
 
 private struct ConfirmationView: View {
     let rows: [ReviewRow]
+    let allowDownloads: Bool
     let onConfirm: ([ReviewRow]) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -175,9 +180,16 @@ private struct ConfirmationView: View {
             List {
                 Section {
                     ForEach(rows) { row in
-                        HStack(spacing: 12) {
-                            if let video = row.video { VideoThumbnail(assetID: video.id) }
-                            FileRow(row: row, moved: false)
+                        if let video = row.video {
+                            NavigationLink {
+                                VideoPreview(assetID: video.id, filename: row.file.filename, allowDownloads: allowDownloads)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VideoThumbnail(assetID: video.id)
+                                        .overlay { Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.white).shadow(radius: 2) }
+                                    FileRow(row: row, moved: false)
+                                }
+                            }.accessibilityHint("Play video")
                         }
                     }
                 } header: { Text("\(rows.count) selected") } footer: {
@@ -187,7 +199,7 @@ private struct ConfirmationView: View {
                     Label("Move \(rows.count) to Recently Deleted", systemImage: "trash")
                 }.disabled(rows.isEmpty)
             }
-            .navigationTitle("Confirm videos")
+            .navigationTitle("Review selection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
@@ -210,8 +222,7 @@ private struct VideoThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
         .onAppear {
-            let options = PHFetchOptions()
-            options.includeHiddenAssets = true
+            let options = libraryFetchOptions()
             guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: options).firstObject else { return }
             let pixels = 64 * scale
             let imageOptions = PHImageRequestOptions()

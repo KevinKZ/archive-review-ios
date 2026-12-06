@@ -106,8 +106,36 @@ public struct PhoneVideo: Equatable {
 public struct Candidate {
     public let video: PhoneVideo
     public let fingerprint: Fingerprint? // nil when Photos could not supply all original bytes
-    public init(_ video: PhoneVideo, _ fingerprint: Fingerprint?) {
-        self.video = video; self.fingerprint = fingerprint
+    public let readDetail: String?
+    public init(_ video: PhoneVideo, _ fingerprint: Fingerprint?, detail: String? = nil) {
+        self.video = video; self.fingerprint = fingerprint; self.readDetail = detail
+    }
+
+    public static func verify(_ asset: PhoneVideo, allowDownloads: Bool,
+                              describe: (Error) -> (needsNetwork: Bool, description: String),
+                              read: (Bool) async throws -> Fingerprint) async throws -> Candidate {
+        do {
+            let fingerprint = try await read(false)
+            return Candidate(asset, fingerprint, detail: "Original read locally.")
+        } catch {
+            try Task.checkCancellation()
+            let local = describe(error)
+            let detail = local.needsNetwork ? "Photos requires a network download for this original." : "Local read failed."
+            let firstAttempt = "\(detail) \(local.description)"
+            guard allowDownloads else {
+                let hint = local.needsNetwork ? " Enable iCloud downloads and verify again." : ""
+                return Candidate(asset, nil, detail: firstAttempt + hint)
+            }
+            do {
+                let fingerprint = try await read(true)
+                let result = local.needsNetwork ? "Photos required a download. Original read successfully."
+                    : "Original read with downloads enabled. First attempt: \(local.description)"
+                return Candidate(asset, fingerprint, detail: result)
+            } catch {
+                try Task.checkCancellation()
+                return Candidate(asset, nil, detail: "\(firstAttempt)\nRetry with downloads enabled: \(describe(error).description)")
+            }
+        }
     }
 }
 
@@ -115,6 +143,7 @@ public struct ReviewRow: Identifiable {
     public let file: ExportedVideo
     public var video: PhoneVideo?
     public var issue: String?
+    public var detail: String?
     public var id: String { file.id }
 
     public func stillMatches(_ current: PhoneVideo, originalNames: [String]) -> Bool {
@@ -126,18 +155,38 @@ public struct ReviewRow: Identifiable {
 public enum Matcher {
     public static func key(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
 
-    public static func resolve(_ exports: [ExportedVideo], candidates: [String: [Candidate]]) -> [ReviewRow] {
+    // A related filename is evidence to display, never an identity for removal.
+    public static func nameFamily(_ name: String) -> String {
+        let stem = (key(name) as NSString).deletingPathExtension
+        return stem.replacingOccurrences(of: "^img_e(?=[0-9]+$)", with: "img_", options: .regularExpression)
+    }
+
+    public static func resolve(_ exports: [ExportedVideo], candidates: [String: [Candidate]],
+                               observations: [String: Set<String>] = [:], searchScope: String = "") -> [ReviewRow] {
         var rows = exports.map { file -> ReviewRow in
             var row = ReviewRow(file: file, issue: file.issue)
             guard row.issue == nil, let expected = file.fingerprint else { return row }
             let named = candidates[key(file.filename)] ?? []
             let exact = named.filter { $0.fingerprint == expected }
-            if named.isEmpty { row.issue = "No original video with this filename in accessible Photos" }
-            else if named.contains(where: { $0.fingerprint == nil }) { row.issue = "Could not read every same-name original. If it’s in iCloud, allow downloads and verify again." }
+            if named.isEmpty {
+                row.issue = "No standalone original found under this filename."
+                let observed = observations[nameFamily(file.filename)] ?? []
+                let explanation = observed.isEmpty
+                    ? ["Photos exposed no matching or related video filename. Its import name can differ from the USB filename."]
+                    : observed.sorted()
+                row.detail = ([searchScope] + explanation).filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+            else if named.contains(where: { $0.fingerprint == nil }) {
+                let failed = named.filter { $0.fingerprint == nil }
+                row.issue = "Photos could not read \(failed.count) of \(named.count) same-name originals."
+                row.detail = failed.enumerated().compactMap { index, candidate in
+                    candidate.readDetail.map { failed.count == 1 ? $0 : "Unreadable original \(index + 1): \($0)" }
+                }.joined(separator: "\n")
+            }
             else if exact.isEmpty { row.issue = "Original bytes differ from the export" }
             else if Set(exact.map { $0.video.id }).count != 1 { row.issue = "Multiple Photos items contain this exact original" }
             else if !exact[0].video.editable { row.issue = "Photos does not allow deletion of this item" }
-            else { row.video = exact[0].video }
+            else { row.video = exact[0].video; row.detail = exact[0].readDetail }
             return row
         }
         let counts = rows.compactMap(\.video?.id).reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
