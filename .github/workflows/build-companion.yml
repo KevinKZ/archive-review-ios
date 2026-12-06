@@ -27,9 +27,6 @@ jobs:
           xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ArchiveReviewBuild" CODE_SIGNING_ALLOWED=NO build
-      - name: Test automatic Photos import on a simulator
-        working-directory: ios
-        run: bash Tests/check-restore.sh
       - name: Verify app and package unsigned IPA
         run: |
           set -euo pipefail
@@ -52,3 +49,6 @@ jobs:
           path: ${{ runner.temp }}/ArchiveReview.ipa
           if-no-files-found: error
           retention-days: 7
+      - name: Test automatic Photos import on a simulator
+        working-directory: ios
+        run: bash Tests/check-restore.sh

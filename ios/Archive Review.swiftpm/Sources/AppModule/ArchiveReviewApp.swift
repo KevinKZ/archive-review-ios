@@ -45,6 +45,7 @@ private struct ReviewView: View {
 
                 Section {
                     Toggle("Import USB restores into Photos", isOn: $autoRestore)
+                        .accessibilityIdentifier("enableUSBRestores")
                     if autoRestore {
                         Text(restores.message).font(.footnote)
                         if let failure = restores.failure {

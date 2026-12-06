@@ -41,8 +41,21 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  RestoreUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    dependencies:
+      - target: ArchiveReview
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.videoarchive.review.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ArchiveReview
 schemes:
   ArchiveReview:
     build:
       targets:
         ArchiveReview: all
+    test:
+      targets: [RestoreUITests]
