@@ -1,0 +1,44 @@
+# Archive Review for iPhone
+
+Archive Review opens a Windows **iPhone Video Archive** export manifest and compares it with standalone videos in Apple Photos. You choose which verified matches to move to Recently Deleted on the phone. The app uses the iPhone's Photos permission. It has no sign-in screen, analytics, server, or third-party dependencies.
+
+## Build for iPhone from Windows using GitHub Actions
+
+Use a dedicated public repository for the contents of **Archive Review - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
+
+1. Extract the ZIP into an empty folder. Commit its **.github** and **ios** folders to the root of the public repository's default branch. The workflow uses the standard **macos-15** runner, which has zero runner-minute cost for public repositories. Larger macOS runners incur charges even in public repositories. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+2. From Windows, open **Actions → Build Archive Review for iPhone → Run workflow**. The hosted Mac uses its installed iOS SDK. It builds an unsigned device app and checks its architecture, Photos permission text, and file-sharing settings. The build needs no signing secrets. [GitHub's manual workflow guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+3. In the completed run, download **ArchiveReview-iPhone** from **Artifacts**. Unzip that download once to get **ArchiveReview.ipa**. The workflow retains the unsigned IPA for seven days. Anyone signed into GitHub with read access can download it during that time. [GitHub artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+4. On Windows, follow Sideloadly's current Windows prerequisites, connect and trust your unlocked iPhone, select the IPA, then sign and install it with your Apple Account. Enable Developer Mode and trust the developer on the phone if prompted. The signing tool handles enrollment/signing. Archive Review itself uses the iPhone's Photos permission. A free account normally needs re-signing every seven days. [Sideloadly installation and signing FAQ](https://sideloadly.io/faq)
+5. To iterate, commit companion changes, run the workflow again, and install the new IPA using the same signing account and bundle ID. Sending a new manifest to an installed build requires only the USB transfer below.
+
+## Install with Xcode on a Mac
+
+1. Copy **Archive Review.zip** to a Mac with Xcode and unzip it. Open **Archive Review.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
+2. Choose your signing team in the app settings. If Xcode asks for a unique bundle identifier, change `local.videoarchive.review` to your own. A personal Apple Account can sign a development build in Xcode.
+3. Connect and unlock your iPhone, trust the Mac, choose the iPhone as the run destination, then press **Run**. Enable Developer Mode on the phone if prompted. After installation, use the app directly on the iPhone with your Windows exports. [Apple's device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+
+If you want to review the same synced library on your iPad, you can also try opening the unzipped **Archive Review.swiftpm** in Swift Playground on the iPad, tapping **Run App**, then choosing a manifest in Files. The app compares the originals accessible on that iPad. [Apple's iPad playground guide](https://support.apple.com/guide/playgrounds-ipad/run-your-app-itc650868b1f/ipados)
+
+## Transfer a batch from Windows
+
+1. In the Windows archive app, choose **Open batch**. Keep the exported videos and companions on your PC. The iPhone needs only the batch's **manifest.json**.
+2. Connect one unlocked, trusted iPhone. In the Windows app, choose **Send manifest to iPhone…**, pick the batch's **manifest.json**, and enter the **Bundle ID** displayed in Archive Review on the phone. Sideloading can change that ID. Windows uses libimobiledevice to write a temporary file in the app's Documents folder, reads it back, and publishes it under a unique name. On the phone, tap **Open latest USB manifest**. Sending a manifest leaves the Photos selection and confirmation on the phone.
+   You can also drag **manifest.json** into **Apple Devices → Files → Archive Review** and use the same button. [Apple Devices file sharing guide](https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows)
+3. Alternatively, use **Open PC manifest** to choose a JSON file already accessible in Files. You can rename manifests to distinguish batches when using the picker.
+
+## Review and confirm
+
+1. Allow Photos access. Full access lets the app check for duplicates throughout the accessible library. With limited access it can compare only the videos you shared with it.
+2. The app looks up original video filenames, then streams candidate originals to check their exact byte count and SHA-256 against the PC export. This can take several minutes for large videos. By default it reads only data available on the phone. If an original is unavailable, enable **Allow downloads from iCloud on this device** and tap **Verify again**. The phone handles the download with its existing Photos account.
+3. Each exported video shows either a verified match or the reason it was skipped. Incomplete export records, unreadable same-name originals, ambiguous matches, and read-only assets cannot be selected. Live Photo motion components and edited-only renditions cannot qualify as standalone originals.
+4. Select the matches you want. Nothing starts selected. Tap **Review selection** to see their filenames, export paths, dates and durations where available, and local thumbnails when Photos has them. Tap **Move … to Recently Deleted**, then respond to the iOS Photos confirmation. If an item changed or became unavailable since verification, the app stops and asks for another scan. Cancelling the confirmation does not submit another attempt.
+5. For a first run, select one exported video, then open **Photos → Recently Deleted** to see the result. With iCloud Photos enabled, the removal syncs across devices. A Shared Library deletion affects its participants. Photos normally allows recovery for 30 days. [Apple's deletion and recovery guide](https://support.apple.com/guide/icloud/delete-and-recover-photos-and-videos-mm08b49040b5/icloud)
+
+If you are over your iCloud storage limit, Apple says deleted items can be removed immediately. Check your iCloud storage before relying on Recently Deleted for recovery. The app reports when Photos accepts the removal. Check the album in Photos to confirm recovery is available. [Apple's storage guide](https://support.apple.com/en-us/108922)
+
+The fingerprint covers the original media bytes. The manifest reports what the PC verified at export time. The phone cannot tell if the PC archive was later moved, damaged, or deleted. Check your archive before confirming, especially for videos with edits, adjusted dates or locations, or album membership that you want to restore.
+
+## Development
+
+The package contains the SwiftUI app, the PhotoKit adapter, and the manifest and matching logic in **ArchiveCore**. On Linux the package exposes ArchiveCore for testing without a device. From this directory run `swift test --package-path "Archive Review.swiftpm"`. Use Xcode and a physical device to exercise Photos authorization, original-resource reads, and the system deletion prompt.

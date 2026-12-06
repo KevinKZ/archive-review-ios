@@ -1,0 +1,29 @@
+{
+  "started_utc": "2026-12-06T02:17:33.785924+00:00",
+  "status": "verified",
+  "scan_issues": [],
+  "selection": [
+    "/DCIM/100APPLE/IMG_0001.MOV"
+  ],
+  "files": [
+    {
+      "source": "/DCIM/100APPLE/IMG_0001.MOV",
+      "file": "DCIM/100APPLE/IMG_0001.MOV",
+      "role": "selected video",
+      "source_bytes": 3,
+      "source_modified_unix": 1700000000.0,
+      "status": "verified",
+      "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "source": "/DCIM/100APPLE/IMG_0001.AAE",
+      "file": "DCIM/100APPLE/IMG_0001.AAE",
+      "role": "filename-matched companion",
+      "source_bytes": 4,
+      "source_modified_unix": 1700000000.0,
+      "status": "verified",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ],
+  "usb_device_key": "2fe90d9c33ad85a19cd001498db13fb2235742686b47cf8cf6ed6b6014305588"
+}

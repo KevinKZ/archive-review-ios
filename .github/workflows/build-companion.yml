@@ -1,0 +1,41 @@
+name: Build Archive Review for iPhone
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build for a physical iPhone
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec hosted-project.yml
+          xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ArchiveReviewBuild" CODE_SIGNING_ALLOWED=NO build
+      - name: Verify app and package unsigned IPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          app="ArchiveReviewBuild/Build/Products/Release-iphoneos/ArchiveReview.app"
+          lipo -verify_arch arm64 "$app/ArchiveReview"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.videoarchive.review
+          test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
+          test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
+          test -n "$(plutil -extract NSPhotoLibraryUsageDescription raw "$app/Info.plist")"
+          mkdir Payload
+          ditto "$app" Payload/ArchiveReview.app
+          ditto -c -k --keepParent Payload ArchiveReview.ipa
+          unzip -tq ArchiveReview.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArchiveReview-iPhone
+          path: ${{ runner.temp }}/ArchiveReview.ipa
+          if-no-files-found: error
+          retention-days: 7
