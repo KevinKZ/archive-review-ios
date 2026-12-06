@@ -20,8 +20,13 @@ digest=$(shasum -a 256 Tests/restore-fixture.mov | cut -d' ' -f1)
 # XCTest can install the app again. Wait for the running receiver to advertise
 # its inbox in the current container before simulating the Windows USB sender.
 stage_fixtures() {
+  local last_container=""
   for i in {1..180}; do
     container=$(xcrun simctl get_app_container "$device" "$bundle" data 2>/dev/null || true)
+    if [[ -n "$container" && "$last_container" != "$container" ]]; then
+      xcrun simctl privacy "$device" grant photos "$bundle"
+      last_container="$container"
+    fi
     inbox="$container/Documents/Restore Inbox"
     if [[ -n "$container" && -f "$inbox/hidden-restores-v1" ]]; then
       job="$inbox/$digest"
