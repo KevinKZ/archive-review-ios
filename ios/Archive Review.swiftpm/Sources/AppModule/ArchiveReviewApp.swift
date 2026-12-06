@@ -13,6 +13,9 @@ struct ArchiveReviewApp: App {
 @MainActor
 private struct ReviewView: View {
     @StateObject private var model = ReviewModel()
+    @StateObject private var restores = RestoreMonitor()
+    @AppStorage("automaticUSBRestores") private var autoRestore = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
     @State private var confirming = false
     @State private var alternateRow: ReviewRow?
@@ -40,7 +43,16 @@ private struct ReviewView: View {
                 }
                 .disabled(model.scanning || model.submitting)
 
-                RestoreControls()
+                Section {
+                    Toggle("Import USB restores into Photos", isOn: $autoRestore)
+                    if autoRestore {
+                        Text(restores.message).font(.footnote)
+                        if let failure = restores.failure {
+                            Text(failure).font(.footnote)
+                            Button("Retry failed imports") { restores.attempt += 1 }
+                        }
+                    }
+                } header: { Text("Restore from PC") }
 
                 if model.hasBatch || model.scanning {
                     Section {
@@ -147,6 +159,9 @@ private struct ReviewView: View {
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }
         .tint(.green)
+        .task(id: "\(autoRestore)-\(scenePhase == .active)-\(restores.attempt)") {
+            if autoRestore && scenePhase == .active { await restores.run() }
+        }
     }
 
     private func openSettings() {

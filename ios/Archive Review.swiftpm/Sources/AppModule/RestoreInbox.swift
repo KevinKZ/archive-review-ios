@@ -2,6 +2,7 @@ import AVFoundation
 import CoreLocation
 import CryptoKit
 import Foundation
+import OSLog
 import Photos
 import SwiftUI
 
@@ -114,44 +115,36 @@ private actor RestoreInbox {
     }
 }
 
-struct RestoreControls: View {
-    @AppStorage("automaticUSBRestores") private var enabled = false
-    @Environment(\.scenePhase) private var phase
-    @State private var message = ""
-    @State private var failure: String?
-    @State private var attempt = 0
+@MainActor
+final class RestoreMonitor: ObservableObject {
+    @Published var message = "Waiting for Windows. Keep Archive Review open."
+    @Published var failure: String?
+    @Published var attempt = 0
+    private let log = Logger(subsystem: "local.videoarchive.review", category: "Photos import")
 
-    var body: some View {
-        Section {
-            Toggle("Import USB restores into Photos", isOn: $enabled)
-            if enabled {
-                Text(message.isEmpty ? "Waiting for Windows. Keep Archive Review open." : message)
-                    .font(.footnote)
-                if let failure {
-                    Text(failure).font(.footnote)
-                    Button("Retry failed imports") { attempt += 1 }
+    func run() async {
+        log.notice("Starting foreground restore watcher")
+        let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        let status = current == .notDetermined ? await PHPhotoLibrary.requestAuthorization(for: .readWrite) : current
+        guard status == .authorized || status == .limited else {
+            failure = "Allow Photos access in Settings, then retry."
+            return
+        }
+        await RestoreInbox.shared.retryFailures()
+        failure = nil
+        while !Task.isCancelled {
+            do {
+                if let result = try await RestoreInbox.shared.next() {
+                    message = result
+                    continue
                 }
+            } catch is CancellationError { return }
+            catch {
+                let ns = error as NSError
+                log.error("Import failed: \(ns.domain, privacy: .public) \(ns.code, privacy: .public)")
+                failure = error.localizedDescription
             }
-        } header: { Text("Restore from PC") }
-        .task(id: "\(enabled)-\(phase == .active)-\(attempt)") {
-            guard enabled, phase == .active else { return }
-            let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-            guard status == .authorized || status == .limited else {
-                failure = "Allow Photos access in Settings, then retry."
-                return
-            }
-            await RestoreInbox.shared.retryFailures()
-            failure = nil
-            while !Task.isCancelled {
-                do {
-                    if let result = try await RestoreInbox.shared.next() {
-                        message = result
-                        continue
-                    }
-                } catch is CancellationError { return }
-                catch { failure = error.localizedDescription }
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-            }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
     }
 }

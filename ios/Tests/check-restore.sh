@@ -13,11 +13,19 @@ bundle=local.videoarchive.review
 xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/ArchiveReview.app"
 xcrun simctl privacy "$device" grant photos "$bundle"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
+trap 'ls -laR "$container/Documents" || true; xcrun simctl spawn "$device" log show --last 4m --predicate "subsystem == \"local.videoarchive.review\"" | tail -40 || true' ERR
+mkdir -p "$container/Library/Preferences"
+defaults write "$container/Library/Preferences/$bundle" automaticUSBRestores -bool YES
+xcrun simctl launch "$device" "$bundle"
+for i in {1..60}; do
+  if [[ -d "$container/Documents/Restore Inbox" ]]; then break; fi
+  sleep 1
+done
+test -d "$container/Documents/Restore Inbox"
 digest=$(shasum -a 256 Tests/restore-fixture.mov | cut -d' ' -f1)
 job="$container/Documents/Restore Inbox/$digest"
 mkdir -p "$job"
 cp Tests/restore-fixture.mov "$job/restore-fixture.partial"
-xcrun simctl launch "$device" "$bundle" -automaticUSBRestores YES
 sleep 6
 test ! -e "$job/imported.receipt"
 mv "$job/restore-fixture.partial" "$job/restore-fixture.mov"
