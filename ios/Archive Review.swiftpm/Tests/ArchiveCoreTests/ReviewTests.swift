@@ -40,6 +40,21 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(rows[0].video, phone())
     }
 
+    func testHistoricalRemovalRequiresIndependentCheckAndYieldsToCurrentEvidence() throws {
+        var row = record(first)
+        row["historical_review"] = ["state":"inferred_removed", "checked_utc":"2026-12-01T12:00:00Z", "reason":"Checked USB and catalog."]
+        let exports = try read([first], [row])
+        XCTAssertTrue(Matcher.resolve(exports, candidates: [:])[0].historicallyAbsent)
+        XCTAssertFalse(Matcher.resolve(exports, candidates: [:], observations: ["img_0001":["Live Photo"]])[0].historicallyAbsent)
+        for fp in [Optional(fingerprint), nil] {
+            let result = Matcher.resolve(exports, candidates: ["img_0001.mov":[Candidate(phone(), fp)]])[0]
+            XCTAssertFalse(result.historicallyAbsent)
+            XCTAssertEqual(result.video != nil, fp != nil)
+        }
+        row["historical_review"] = ["state":"pc_unverified","checked_utc":"2026-12-01T12:00:00Z","reason":"Hash mismatch"]
+        XCTAssertNil(Matcher.resolve(try read([first], [row]), candidates: ["img_0001.mov":[Candidate(phone(), fingerprint)]])[0].video)
+    }
+
     func testRemovalReceiptSyncSurvivesRestartAndStaleManifest() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

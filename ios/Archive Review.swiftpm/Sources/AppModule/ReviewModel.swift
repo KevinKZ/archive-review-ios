@@ -23,6 +23,7 @@ final class ReviewModel: ObservableObject {
     @Published var rows: [ReviewRow] = []
     @Published var selected: Set<String> = []
     @Published var completed: Set<String> = []
+    @Published var historicalRows: [ReviewRow] = []
     @Published var network = false
     @Published var scanning = false
     @Published var submitting = false
@@ -49,6 +50,7 @@ final class ReviewModel: ObservableObject {
         guard !submitting, !needsSave else { return }
         cancelScan()
         files = []; rows = []; selected = []; completed = []
+        historicalRows = []
         journal = nil
         batchLabel = url.lastPathComponent
         message = "Opening the manifest…"
@@ -111,7 +113,7 @@ final class ReviewModel: ObservableObject {
         let inputs = files.filter { !completed.contains($0.id) }
         let allowNetwork = network
         scanning = true
-        rows = []; selected = []
+        rows = []; historicalRows = []; selected = []
         guard !inputs.isEmpty else {
             scanning = false
             message = "Photos has confirmed removal of all \(completed.count) videos in this session."
@@ -124,8 +126,9 @@ final class ReviewModel: ObservableObject {
                     if self.generation == token { self.message = text }
                 }
                 guard generation == token else { return }
-                rows = review
-                message = "\(available.count) of \(inputs.count) remaining videos available to select. \(completed.count) previously removed."
+                historicalRows = review.filter(\.historicallyAbsent)
+                rows = review.filter { !$0.historicallyAbsent }
+                message = "\(available.count) of \(rows.count) remaining videos available to select. \(completed.count) confirmed removals. \(historicalRows.count) historical removals inferred from the verified archive and library check."
             } catch {
                 guard generation == token else { return }
                 errorText = error.localizedDescription

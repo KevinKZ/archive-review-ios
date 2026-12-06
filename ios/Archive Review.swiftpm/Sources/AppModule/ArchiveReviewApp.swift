@@ -107,6 +107,21 @@ private struct ReviewView: View {
                     } header: { Text("Exported videos") }
                     .disabled(model.submitting || model.needsSave)
                 }
+                if !model.historicalRows.isEmpty {
+                    Section {
+                        DisclosureGroup("Archived on PC · inferred removed (\(model.historicalRows.count))") {
+                            ForEach(model.historicalRows) { row in
+                                VStack(alignment: .leading) {
+                                    Text(row.file.filename)
+                                    Text(row.id).font(.caption)
+                                    if let check = row.file.historicalReview {
+                                        Text("\(check.reason) Checked \(check.checked_utc).").font(.caption)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if !model.removedFiles.isEmpty {
                     Section {
                         DisclosureGroup("Removed by Photos (\(model.removedFiles.count))") {

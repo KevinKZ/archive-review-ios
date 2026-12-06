@@ -11,6 +11,11 @@ public struct ExportedVideo: Identifiable {
     public let filename: String
     public let fingerprint: Fingerprint?
     public let issue: String?
+    public var historicalReview: HistoricalReview?
+}
+
+public struct HistoricalReview: Decodable {
+    public let state, checked_utc, reason: String
 }
 
 public struct InvalidBatch: LocalizedError {
@@ -23,6 +28,7 @@ private struct Manifest: Decodable {
         let source, file, role, status: String
         let source_bytes: Int64
         let sha256: String?
+        let historical_review: HistoricalReview?
         var fingerprint: Fingerprint? {
             guard status == "verified", source_bytes > 0, let hash = sha256?.lowercased(),
                   hash.utf8.count == 64, hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
@@ -76,12 +82,13 @@ public enum ExportReader {
         let videos = try batch.selection.map { path in
             guard let row = byPath[path] else { throw InvalidBatch("A selected video is missing from the manifest.") }
             let issue: String?
-            if row.fingerprint == nil { issue = "PC export was not verified" }
+            if row.historical_review?.state == "pc_unverified" { issue = "PC archive failed its latest verification" }
+            else if row.fingerprint == nil { issue = "PC export was not verified" }
             else if incomplete.contains(row.group) { issue = "Related export file was not verified" }
             else if groupsWithStills.contains(row.group) { issue = "Export includes a matching still image. This may be a Live Photo." }
             else { issue = nil }
             return ExportedVideo(id: path, filename: (path as NSString).lastPathComponent,
-                                 fingerprint: row.fingerprint, issue: issue)
+                                 fingerprint: row.fingerprint, issue: issue, historicalReview: row.historical_review)
         }
         let started = batch.started_utc.flatMap { timestamp in
             let format = ISO8601DateFormatter()
@@ -147,6 +154,7 @@ public struct ReviewRow: Identifiable {
     public var video: PhoneVideo?
     public var issue: String?
     public var detail: String?
+    public var historicallyAbsent = false
     public var id: String { file.id }
 
     public func stillMatches(_ current: PhoneVideo, originalNames: [String]) -> Bool {
@@ -174,6 +182,7 @@ public enum Matcher {
             if named.isEmpty {
                 row.issue = "No standalone original found under this filename."
                 let observed = observations[nameFamily(file.filename)] ?? []
+                row.historicallyAbsent = observed.isEmpty && file.historicalReview?.state == "inferred_removed"
                 let explanation = observed.isEmpty
                     ? ["Check Hidden in Photos. A locked Hidden album can exclude videos even with Full Access. If this video is hidden, unhide it and verify again."]
                     : observed.sorted()
