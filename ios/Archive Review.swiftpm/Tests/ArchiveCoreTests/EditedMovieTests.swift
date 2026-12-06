@@ -10,7 +10,10 @@ final class EditedMovieTests: XCTestCase {
         let movie = EditedMovie(asset: UUID(), originalSeconds: 8, currentSeconds: 3,
                                 resources: [resource(2), resource(7), resource(6)])
         XCTAssertTrue(try JSONDecoder().decode(EditedMovie.self, from: JSONEncoder().encode(movie)).valid())
-        for types in [[2], [7], [2, 7, 7], [2, 7, 99]] {
+        var extra = movie
+        extra.resources.append(resource(13))
+        XCTAssertTrue(extra.valid())
+        for types in [[2], [7], [2, 7, 7], [2, 7, 999]] {
             var broken = movie
             broken.resources = types.map(resource)
             XCTAssertFalse(broken.valid())
