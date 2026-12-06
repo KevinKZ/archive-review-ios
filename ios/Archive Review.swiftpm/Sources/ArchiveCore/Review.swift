@@ -144,11 +144,12 @@ public struct ReviewRow: Identifiable {
     public var video: PhoneVideo?
     public var issue: String?
     public var detail: String?
+    public var matchedFilename: String?
     public var id: String { file.id }
 
     public func stillMatches(_ current: PhoneVideo, originalNames: [String]) -> Bool {
         issue == nil && current.editable && video == current &&
-            originalNames.contains { Matcher.key($0) == Matcher.key(file.filename) }
+            originalNames.contains { Matcher.key($0) == Matcher.key(matchedFilename ?? file.filename) }
     }
 }
 
@@ -161,18 +162,26 @@ public enum Matcher {
         return stem.replacingOccurrences(of: "^img_e(?=[0-9]+$)", with: "img_", options: .regularExpression)
     }
 
+    public static func lookupKeys(for file: ExportedVideo, alternate: String?) -> [String] {
+        let primary = key(file.filename)
+        guard let alternate, !alternate.isEmpty, key(alternate) != primary else { return [primary] }
+        return [primary, key(alternate)]
+    }
+
     public static func resolve(_ exports: [ExportedVideo], candidates: [String: [Candidate]],
-                               observations: [String: Set<String>] = [:], searchScope: String = "") -> [ReviewRow] {
+                               observations: [String: Set<String>] = [:], searchScope: String = "",
+                               alternateNames: [String: String] = [:]) -> [ReviewRow] {
         var rows = exports.map { file -> ReviewRow in
             var row = ReviewRow(file: file, issue: file.issue)
             guard row.issue == nil, let expected = file.fingerprint else { return row }
-            let named = candidates[key(file.filename)] ?? []
+            let keys = lookupKeys(for: file, alternate: alternateNames[file.id])
+            let named = keys.flatMap { candidates[$0] ?? [] }
             let exact = named.filter { $0.fingerprint == expected }
             if named.isEmpty {
                 row.issue = "No standalone original found under this filename."
-                let observed = observations[nameFamily(file.filename)] ?? []
+                let observed = Set(keys.flatMap { observations[nameFamily($0)] ?? [] })
                 let explanation = observed.isEmpty
-                    ? ["Photos exposed no matching or related video filename. Its import name can differ from the USB filename."]
+                    ? ["Check Hidden in Photos. A locked Hidden album can exclude videos even with Full Access. If the import name differs, try its Photos filename."]
                     : observed.sorted()
                 row.detail = ([searchScope] + explanation).filter { !$0.isEmpty }.joined(separator: "\n")
             }
@@ -186,7 +195,14 @@ public enum Matcher {
             else if exact.isEmpty { row.issue = "Original bytes differ from the export" }
             else if Set(exact.map { $0.video.id }).count != 1 { row.issue = "Multiple Photos items contain this exact original" }
             else if !exact[0].video.editable { row.issue = "Photos does not allow deletion of this item" }
-            else { row.video = exact[0].video; row.detail = exact[0].readDetail }
+            else {
+                row.video = exact[0].video
+                row.detail = exact[0].readDetail
+                if let alternate = alternateNames[file.id], keys.count == 2,
+                   !(candidates[key(file.filename)] ?? []).contains(where: { $0.fingerprint == expected }) {
+                    row.matchedFilename = alternate
+                }
+            }
             return row
         }
         let counts = rows.compactMap(\.video?.id).reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }

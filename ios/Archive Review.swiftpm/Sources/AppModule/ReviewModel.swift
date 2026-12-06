@@ -29,6 +29,7 @@ final class ReviewModel: ObservableObject {
     @Published var errorText: String?
     private let library = DeviceLibrary()
     private var files: [ExportedVideo] = []
+    private var alternateNames: [String: String] = [:]
     private var task: Task<Void, Never>?
     private var generation = UUID()
 
@@ -40,6 +41,7 @@ final class ReviewModel: ObservableObject {
         guard !submitting else { return }
         cancelScan()
         files = []; rows = []; selected = []; completed = []
+        alternateNames = [:]
         batchLabel = url.lastPathComponent
         message = "Opening the manifest…"
         scanning = true
@@ -77,12 +79,13 @@ final class ReviewModel: ObservableObject {
         let token = generation
         let inputs = files
         let allowNetwork = network
+        let names = alternateNames
         scanning = true
         rows = []; selected = []
         message = "Opening Photos…"
         task = Task {
             do {
-                let review = try await library.scan(inputs, network: allowNetwork) { text in
+                let review = try await library.scan(inputs, network: allowNetwork, alternateNames: names) { text in
                     if self.generation == token { self.message = text }
                 }
                 guard generation == token else { return }
@@ -96,6 +99,14 @@ final class ReviewModel: ObservableObject {
             scanning = false
             task = nil
         }
+    }
+
+    func alternateName(for row: ReviewRow) -> String { alternateNames[row.id] ?? "" }
+
+    func verifyAlternate(_ filename: String, for row: ReviewRow) {
+        let name = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        alternateNames[row.id] = name.isEmpty ? nil : name
+        scan()
     }
 
     func submit(_ reviewed: [ReviewRow]) {

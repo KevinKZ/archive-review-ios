@@ -15,6 +15,8 @@ private struct ReviewView: View {
     @StateObject private var model = ReviewModel()
     @State private var importing = false
     @State private var confirming = false
+    @State private var alternateRow: ReviewRow?
+    @State private var alternateName = ""
     @Environment(\.openURL) private var openURL
 
     private var limited: Bool { PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited }
@@ -79,6 +81,15 @@ private struct ReviewView: View {
                                 .accessibilityAddTraits(model.selected.contains(row.id) ? .isSelected : [])
                             } else {
                                 FileRow(row: row, moved: moved)
+                                if !moved, row.file.issue == nil, row.issue != nil {
+                                    if !model.alternateName(for: row).isEmpty {
+                                        Text("Also searched: \(model.alternateName(for: row))").font(.caption)
+                                    }
+                                    Button("Try another Photos filename") {
+                                        alternateName = model.alternateName(for: row)
+                                        alternateRow = row
+                                    }
+                                }
                             }
                         }
                     } header: { Text("Exported videos") }
@@ -110,6 +121,23 @@ private struct ReviewView: View {
                 ConfirmationView(rows: model.selection, allowDownloads: model.network) { rows in
                     confirming = false
                     model.submit(rows)
+                }
+            }
+            .sheet(item: $alternateRow) { row in
+                NavigationStack {
+                    Form {
+                        Section {
+                            TextField("Filename including extension", text: $alternateName)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        } header: { Text("Photos filename for \(row.file.filename)") } footer: {
+                            Text("Use the filename shown in the video’s Info panel in Photos. Verification checks both names and compares the original bytes to your export.")
+                        }
+                        Button("Verify batch") {
+                            alternateRow = nil
+                            model.verifyAlternate(alternateName, for: row)
+                        }
+                    }.navigationTitle("Photos filename").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { alternateRow = nil } } }
                 }
             }
             .alert("Archive Review", isPresented: Binding(
@@ -150,6 +178,9 @@ private struct FileRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.file.filename).font(.headline)
             Text(row.file.id).font(.caption).foregroundStyle(.secondary)
+            if let filename = row.matchedFilename {
+                Text("Photos filename: \(filename)").font(.caption)
+            }
             if moved {
                 Label("Removed by Photos", systemImage: "trash").font(.subheadline)
             } else if let issue = row.issue {

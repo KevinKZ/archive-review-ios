@@ -168,6 +168,24 @@ final class ReviewTests: XCTestCase {
         XCTAssertTrue(result.readDetail?.contains("Error 2") == true)
     }
 
+    func testAlternateNameRequiresMatchingBytesAndIsRecheckedAtConfirmation() throws {
+        let files = try read([first], [record(first)])
+        let alias = "Imported clip.mov"
+        let names = [first: alias]
+        let wrong = Candidate(phone("B"), Fingerprint(4, digest))
+        let found = Candidate(phone(), fingerprint)
+        let key = Matcher.key(alias)
+        let row = Matcher.resolve(files, candidates: ["img_0001.mov": [wrong], key: [found]], alternateNames: names)[0]
+        XCTAssertEqual(row.video, phone())
+        XCTAssertTrue(row.stillMatches(phone(), originalNames: [alias]))
+        XCTAssertFalse(row.stillMatches(phone(), originalNames: ["IMG_0001.MOV"]))
+        for candidates in [[key: [wrong]], ["img_0001.mov": [Candidate(phone("B"), nil)], key: [found]],
+                           ["img_0001.mov": [Candidate(phone("B"), fingerprint)], key: [found]]] {
+            XCTAssertNil(Matcher.resolve(files, candidates: candidates, alternateNames: names)[0].video)
+        }
+        XCTAssertEqual(Matcher.lookupKeys(for: files[0], alternate: "Img_0001.mov"), ["img_0001.mov"])
+    }
+
     func testAmbiguousUnavailableAndReadOnlyAssetsCannotBeSelected() throws {
         let exact = Candidate(phone(), fingerprint)
         let cases: [[Candidate]] = [[], [exact, Candidate(phone("B"), fingerprint)],

@@ -95,15 +95,17 @@ actor DeviceLibrary {
                    duration: asset.duration, editable: asset.canPerform(.delete) && !asset.sourceType.contains(.typeCloudShared))
     }
 
-    func scan(_ files: [ExportedVideo], network: Bool,
+    func scan(_ files: [ExportedVideo], network: Bool, alternateNames: [String: String],
               progress: @MainActor (String) -> Void) async throws -> [ReviewRow] {
-        let names = Set(files.filter { $0.issue == nil }.map { Matcher.key($0.filename) })
+        let names = Set(files.filter { $0.issue == nil }.flatMap {
+            Matcher.lookupKeys(for: $0, alternate: alternateNames[$0.id])
+        })
         if names.isEmpty { return Matcher.resolve(files, candidates: [:]) }
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
             throw ReviewError("Allow Photos access in Settings to compare your exported videos.")
         }
-        let families = Set(files.map { Matcher.nameFamily($0.filename) })
+        let families = Set(names.map(Matcher.nameFamily))
         let videos = PHAsset.fetchAssets(with: .video, options: libraryFetchOptions())
         let liveOptions = libraryFetchOptions()
         liveOptions.predicate = NSPredicate(format: "(mediaSubtype & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
@@ -143,7 +145,8 @@ actor DeviceLibrary {
         }
         let access = status == .authorized ? "Full Photos access" : "Limited Photos access"
         let scope = "\(access) · searched \(videos.count) videos and \(livePhotos.count) Live Photos."
-        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope)
+        return Matcher.resolve(files, candidates: candidates, observations: observations, searchScope: scope,
+                              alternateNames: alternateNames)
     }
 
     func moveToRecentlyDeleted(_ rows: [ReviewRow]) async throws {
