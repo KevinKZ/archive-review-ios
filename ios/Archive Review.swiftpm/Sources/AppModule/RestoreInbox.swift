@@ -5,6 +5,7 @@ import Foundation
 import OSLog
 import Photos
 import SwiftUI
+import UIKit
 
 // Windows publishes a finished video by rename into Restore Inbox/<sha256>/.
 // Only this queue is consumed. Manifests and manually transferred files stay separate.
@@ -132,17 +133,26 @@ final class RestoreMonitor: ObservableObject {
 
     func run(preserveHidden: Bool) async {
         log.notice("Starting foreground restore watcher")
+        while UIApplication.shared.applicationState != .active {
+            do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
+        }
         let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if current == .notDetermined { message = "Allow Photos access to start importing." }
+        log.notice("Initial Photos permission: \(current.rawValue, privacy: .public)")
         let status = current == .notDetermined ? await PHPhotoLibrary.requestAuthorization(for: .readWrite) : current
+        guard !Task.isCancelled else { return }
+        log.notice("Resolved Photos permission: \(status.rawValue, privacy: .public)")
         guard status == .authorized || status == .limited else {
             failure = "Allow Photos access in Settings, then retry."
             return
         }
         await RestoreInbox.shared.retryFailures()
+        message = "Waiting for Windows. Keep Archive Review open."
         failure = nil
         while !Task.isCancelled {
             do {
-                if let result = try await RestoreInbox.shared.next(preserveHidden: preserveHidden) {
+                if UIApplication.shared.applicationState == .active,
+                   let result = try await RestoreInbox.shared.next(preserveHidden: preserveHidden) {
                     message = result
                     continue
                 }

@@ -16,7 +16,6 @@ private struct ReviewView: View {
     @StateObject private var restores = RestoreMonitor()
     @AppStorage("automaticUSBRestores") private var autoRestore = false
     @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
-    @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
     @State private var confirming = false
     @State private var alternateRow: ReviewRow?
@@ -163,8 +162,8 @@ private struct ReviewView: View {
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }
         .tint(.green)
-        .task(id: "\(autoRestore)-\(preserveHidden)-\(scenePhase == .active)-\(restores.attempt)") {
-            if autoRestore && scenePhase == .active { await restores.run(preserveHidden: preserveHidden) }
+        .task(id: "\(autoRestore)-\(preserveHidden)-\(restores.attempt)") {
+            if autoRestore { await restores.run(preserveHidden: preserveHidden) }
         }
     }
 
