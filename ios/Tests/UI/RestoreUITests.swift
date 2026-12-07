@@ -16,5 +16,21 @@ final class RestoreUITests: XCTestCase {
         if allow.waitForExistence(timeout: 15) { allow.tap() }
         let imported = app.staticTexts["Restored hidden-fixture.mov to Hidden."]
         XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
+        let positive = NSPredicate(format: "label BEGINSWITH[c] %@ OR label == %@", "Delete", "Allow")
+        let systemButton = springboard.alerts.buttons.matching(positive).firstMatch
+        let appButton = app.alerts.buttons.matching(positive).firstMatch
+        let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            systemButton.exists || appButton.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 60), .completed, springboard.debugDescription)
+        (systemButton.exists ? systemButton : appButton).tap()
+        // The show command may hand off to Photos or show the exact video here.
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        let preview = app.staticTexts["Video 1 of 1"]
+        if !preview.waitForExistence(timeout: 5) {
+            _ = photos.wait(for: .runningForeground, timeout: 20)
+            app.activate()
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
     }
 }

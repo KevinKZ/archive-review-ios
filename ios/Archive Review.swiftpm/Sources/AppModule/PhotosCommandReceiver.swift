@@ -96,8 +96,8 @@ final class PhotosCommandReceiver: ObservableObject {
             }
             switch command.action {
             case .remove:
-                guard ordered.allSatisfy({ $0.canPerform(.delete) }) else {
-                    throw ReviewError("Photos disallows removal of at least one selected video. The selection was left intact.")
+                guard ordered.allSatisfy({ $0.canPerform(.delete) && $0.sourceType == .typeUserLibrary }) else {
+                    throw ReviewError("Select only removable videos in your personal or shared iCloud Photos library. Shared Album and computer-synced items are excluded.")
                 }
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.deleteAssets(ordered as NSArray)

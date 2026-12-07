@@ -35,7 +35,14 @@ stage_fixtures() {
       cp Tests/restore-fixture.mov "$job.hidden/hidden-fixture.partial"
       mv "$job/restore-fixture.partial" "$job/restore-fixture.mov"
       mv "$job.hidden/hidden-fixture.partial" "$job.hidden/hidden-fixture.mov"
-      return 0
+      for attempt in {1..100}; do
+        if [[ -s "$job/imported.receipt" && -s "$job.hidden/imported.receipt" ]]; then
+          python3 Tests/check-commands.py "$container/Documents/Photos Commands v1" "$job"
+          return $?
+        fi
+        sleep 1
+      done
+      return 1
     fi
     sleep 2
   done
@@ -63,4 +70,7 @@ for expected in 0 1; do
   test -n "$table"
   test "$(sqlite3 -readonly "$photos" "SELECT ZHIDDEN FROM $table WHERE ZUUID = '$asset_id' COLLATE NOCASE")" = "$expected"
 done
+normal_uuid=$(cut -d/ -f1 "$job/imported.receipt")
+test "$(sqlite3 -readonly "$photos" "SELECT ZTRASHEDSTATE FROM $table WHERE ZUUID = '$normal_uuid' COLLATE NOCASE")" != "0"
+echo "The synthetic USB deletion moved the selected video to Recently Deleted."
 echo "PhotoKit committed the restore and consumed the verified source."
