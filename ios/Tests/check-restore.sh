@@ -13,6 +13,8 @@ wait "$boot"
 xcrun simctl bootstatus "$device" -b
 bundle=local.videoarchive.review
 xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/ArchiveReview.app"
+# This integration test starts with the same full Photos access as a configured phone.
+xcrun simctl privacy "$device" grant photos "$bundle"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
 diagnose() {
   container=$(xcrun simctl get_app_container "$device" "$bundle" data)
