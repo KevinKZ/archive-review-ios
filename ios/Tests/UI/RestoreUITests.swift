@@ -1,9 +1,18 @@
 import XCTest
 
 final class RestoreUITests: XCTestCase {
-    func testRestoreFromWindows() {
+    func testRestoreFromWindows() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // XCTest reinstalls the app. Wait for the macOS test fixture to grant
+        // Photos access to that installation before its first authorization query.
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("archive-review-test-permission")
+        try Data().write(to: marker)
+        let ready = marker.appendingPathExtension("ready")
+        let permission = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            FileManager.default.fileExists(atPath: ready.path)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [permission], timeout: 90), .completed)
         app.launch()
         let toggle = app.switches["enableUSBRestores"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 40), app.debugDescription)
