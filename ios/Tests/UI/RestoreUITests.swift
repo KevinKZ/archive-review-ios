@@ -1,18 +1,9 @@
 import XCTest
 
 final class RestoreUITests: XCTestCase {
-    func testRestoreFromWindows() throws {
+    func testRestoreFromWindows() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        // XCTest reinstalls the app. Wait for the macOS test fixture to grant
-        // Photos access to that installation before its first authorization query.
-        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("archive-review-test-permission")
-        try Data().write(to: marker)
-        let ready = marker.appendingPathExtension("ready")
-        let permission = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            FileManager.default.fileExists(atPath: ready.path)
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [permission], timeout: 90), .completed)
         app.launch()
         let toggle = app.switches["enableUSBRestores"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 40), app.debugDescription)
@@ -21,6 +12,15 @@ final class RestoreUITests: XCTestCase {
         }
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let imported = app.staticTexts["Restored hidden-fixture.mov to Hidden."]
+        let fullAccess = NSPredicate(format: "label IN %@", ["Allow Full Access", "Allow Access to All Photos", "Allow", "OK"])
+        let systemAccess = springboard.buttons.matching(fullAccess).firstMatch
+        let appAccess = app.buttons.matching(fullAccess).firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            imported.exists || systemAccess.exists || appAccess.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 100), .completed, springboard.debugDescription)
+        if systemAccess.exists { systemAccess.tap() }
+        else if appAccess.exists { appAccess.tap() }
         XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
         let positive = NSPredicate(format: "label BEGINSWITH[c] %@ OR label == %@", "Delete", "Allow")
         let systemButton = springboard.alerts.buttons.matching(positive).firstMatch

@@ -11,6 +11,8 @@ xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview -configuration
   -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/RestoreSimulator" build-for-testing >/dev/null
 wait "$boot"
 xcrun simctl bootstatus "$device" -b
+# Initialize Photos on the newly booted simulator before requesting library access.
+xcrun simctl addmedia "$device" Tests/restore-fixture.mov
 bundle=local.videoarchive.review
 xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/ArchiveReview.app"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
@@ -25,16 +27,6 @@ digest=$(shasum -a 256 Tests/restore-fixture.mov | cut -d' ' -f1)
 # XCTest can install the app again. Wait for the running receiver to advertise
 # its inbox in the current container before simulating the Windows USB sender.
 stage_fixtures() {
-  local containers="$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Containers/Data/Application"
-  local marker=""
-  for attempt in {1..600}; do
-    marker=$(find "$containers" -name archive-review-test-permission -type f -print -quit)
-    if [[ -n "$marker" ]]; then break; fi
-    sleep 1
-  done
-  test -n "$marker"
-  xcrun simctl privacy "$device" grant photos "$bundle"
-  touch "$marker.ready"
   for i in {1..180}; do
     container=$(xcrun simctl get_app_container "$device" "$bundle" data 2>/dev/null || true)
     inbox="$container/Documents/Restore Inbox"
