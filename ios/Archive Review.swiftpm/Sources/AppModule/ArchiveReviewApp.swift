@@ -13,6 +13,8 @@ struct ArchiveReviewApp: App {
 @MainActor
 private struct ReviewView: View {
     @StateObject private var model = ReviewModel()
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var commands = PhotosCommandReceiver()
     @StateObject private var restores = RestoreMonitor()
     @AppStorage("automaticUSBRestores") private var autoRestore = false
     @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
@@ -40,6 +42,19 @@ private struct ReviewView: View {
                     }
                 }
                 .disabled(model.scanning || model.submitting || model.needsSave)
+
+                Section {
+                    Text(commands.status).font(.footnote)
+                    if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+                        Button("Allow Photos access") {
+                            Task { _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                                commands.status = "Waiting for a Windows command." }
+                        }
+                    }
+                    if !commands.videos.isEmpty {
+                        Button("View Windows selection") { commands.showing = true }
+                    }
+                } header: { Text("Windows commands over USB") }
 
                 NavigationLink("Photos video exports and flattening") {
                     PhotosExportView(network: model.network)
@@ -155,6 +170,12 @@ private struct ReviewView: View {
             .alert("Archive Review", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } }
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
+        }
+        .fullScreenCover(isPresented: $commands.showing) {
+            CommandVideoView(receiver: commands, network: model.network)
+        }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await commands.listen() }
         }
         .tint(.green)
         .onAppear { model.enableSync() }

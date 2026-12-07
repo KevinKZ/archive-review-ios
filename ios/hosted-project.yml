@@ -31,8 +31,8 @@ targets:
       path: Generated/ArchiveReview-Info.plist
       properties:
         CFBundleDisplayName: Archive Review
-        CFBundleShortVersionString: "1.8"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "1.9"
+        CFBundleVersion: "14"
         NSPhotoLibraryUsageDescription: Compare exported videos with originals and move the videos you confirm to Recently Deleted.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

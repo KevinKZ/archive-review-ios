@@ -1,0 +1,160 @@
+import ArchiveCore
+import Photos
+import SwiftUI
+import UIKit
+
+private struct ReceiverHeartbeat: Encodable {
+    let version = 1
+    let session: UUID
+    let tick: Int
+}
+
+private struct CommandReceipt: Encodable {
+    let id: UUID
+    let session: UUID
+    let action: PhotosCommand.Action
+    let assets: [UUID]
+    let state: String
+    let message: String
+}
+
+@MainActor
+final class PhotosCommandReceiver: ObservableObject {
+    @Published var status = "Waiting for a Windows command."
+    @Published var videos: [PHAsset] = []
+    @Published var index = 0
+    @Published var showing = false
+    private var processing = false
+    private var tick: Int { Int(ProcessInfo.processInfo.systemUptime) }
+
+    func listen() async {
+        let fm = FileManager.default
+        let session = UUID()
+        do {
+            let root = try fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+                .appendingPathComponent("Photos Commands v1")
+            let inbox = root.appendingPathComponent(session.uuidString)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            while !Task.isCancelled && UIApplication.shared.applicationState == .active {
+                if !processing {
+                    let heartbeat = ReceiverHeartbeat(session: session, tick: tick)
+                    try JSONEncoder().encode(heartbeat).write(to: root.appendingPathComponent("receiver.json"), options: .atomic)
+                    let jobs = fm.fileExists(atPath: inbox.path) ? try fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) : []
+                    for job in jobs {
+                        guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+                        guard let id = UUID(uuidString: job.lastPathComponent),
+                              !fm.fileExists(atPath: job.appendingPathComponent("receipt.json").path),
+                              let data = try? Data(contentsOf: job.appendingPathComponent("request.json")),
+                              let command = try? JSONDecoder().decode(PhotosCommand.self, from: data),
+                              command.id == id else { continue }
+                        processing = true
+                        await process(command, in: job, session: session)
+                        processing = false
+                    }
+                }
+                try await Task.sleep(nanoseconds: 800_000_000)
+            }
+        } catch {
+            if !Task.isCancelled { status = "USB receiver stopped. Reopen Archive Review. \(error.localizedDescription)" }
+        }
+    }
+
+    private func process(_ command: PhotosCommand, in folder: URL, session: UUID) async {
+        let receipt = folder.appendingPathComponent("receipt.json")
+        func record(_ state: String, _ message: String) throws {
+            let result = CommandReceipt(id: command.id, session: command.session, action: command.action,
+                                        assets: command.assets, state: state, message: message)
+            try JSONEncoder().encode(result).write(to: receipt, options: .atomic)
+            status = message
+        }
+        var applied = false
+        do {
+            guard command.accepts(job: command.id, foreground: session, currentTick: tick) else {
+                throw ReviewError("The request expired. Send a fresh command with Archive Review open.")
+            }
+            // Persist the claim before calling Photos. An interrupted request is never replayed.
+            try record("processing", "Resolving \(command.assets.count) selected video(s)…")
+            let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            guard auth == .authorized || auth == .limited else {
+                throw ReviewError("Allow Photos access for Archive Review in iPhone Settings.")
+            }
+            let wanted = Set(command.assets)
+            var found: [UUID: PHAsset] = [:]
+            PHAsset.fetchAssets(with: .video, options: libraryFetchOptions()).enumerateObjects { asset, _, stop in
+                if let raw = asset.localIdentifier.split(separator: "/").first,
+                   let id = UUID(uuidString: String(raw)), wanted.contains(id) {
+                    found[id] = asset
+                    if found.count == wanted.count { stop.pointee = true }
+                }
+            }
+            let ordered = command.assets.compactMap { found[$0] }
+            guard ordered.count == wanted.count else {
+                throw ReviewError("Photos can access \(ordered.count) of \(wanted.count) selected videos. The command stopped.")
+            }
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else {
+                throw ReviewError("Archive Review left the foreground before it could execute the command.")
+            }
+            switch command.action {
+            case .remove:
+                guard ordered.allSatisfy({ $0.canPerform(.delete) }) else {
+                    throw ReviewError("Photos disallows removal of at least one selected video. The selection was left intact.")
+                }
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.deleteAssets(ordered as NSArray)
+                }
+                applied = true
+                try record("completed", "Photos confirmed removal of \(ordered.count) video(s). Rescan the Windows library to refresh it.")
+            case .show:
+                videos = ordered
+                index = 0
+                showing = true
+                let opened = await openCurrentInPhotos()
+                try record("completed", opened
+                    ? "Opened Photos for video 1 of \(ordered.count). Return to Archive Review for the exact preview or the next video."
+                    : "Photos declined the link. Video 1 of \(ordered.count) is ready in Archive Review.")
+            }
+        } catch {
+            if applied {
+                status = "Photos confirmed removal, but saving the receipt failed. Rescan the library before sending another command."
+                return
+            }
+            do { try record("failed", error.localizedDescription) }
+            catch { status = "Could not save the response to the Windows command." }
+        }
+    }
+
+    func openCurrentInPhotos() async -> Bool {
+        guard videos.indices.contains(index),
+              let raw = videos[index].localIdentifier.split(separator: "/").first,
+              let id = UUID(uuidString: String(raw)),
+              let url = URL(string: "photos-navigation://asset?uuid=" + id.uuidString) else { return false }
+        return await UIApplication.shared.open(url)
+    }
+}
+
+struct CommandVideoView: View {
+    @ObservedObject var receiver: PhotosCommandReceiver
+    let network: Bool
+    var body: some View {
+        NavigationStack {
+            if receiver.videos.indices.contains(receiver.index) {
+                let asset = receiver.videos[receiver.index]
+                let name = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .video })?.originalFilename ?? "Selected video"
+                VStack {
+                    Text("Video \(receiver.index + 1) of \(receiver.videos.count)").font(.headline)
+                    VideoPreview(assetID: asset.localIdentifier, filename: name, allowDownloads: network)
+                        .id(asset.localIdentifier)
+                    Text("If Photos opens elsewhere, this preview shows the exact selection.").font(.footnote)
+                    HStack {
+                        Button("Open in Photos") { Task { _ = await receiver.openCurrentInPhotos() } }
+                        Button("Next video") {
+                            receiver.index += 1
+                            Task { _ = await receiver.openCurrentInPhotos() }
+                        }.disabled(receiver.index + 1 >= receiver.videos.count)
+                    }
+                }.padding()
+                .toolbar { Button("Done") { receiver.showing = false } }
+            }
+        }
+    }
+}
