@@ -1,5 +1,7 @@
 """Send commands for the simulator's two generated fixture assets (no USB required)."""
+import hashlib
 import json
+import struct
 import sys
 import time
 from pathlib import Path
@@ -51,5 +53,23 @@ def send(action, assets, expected):
 
 
 assert "1 of 2" in send("remove", [asset, str(uuid4()).upper()], "failed")
+# The Hidden fixture can be returned only if Photos makes Hidden accessible.
+# A nonexistent second asset makes this request fail atomically in either case.
+hidden_result = send("remove", [hidden, str(uuid4()).upper()], "failed")
+assert "0 of 2" in hidden_result or "1 of 2" in hidden_result, hidden_result
+print("Hidden collection probe:", hidden_result, flush=True)
 assert "confirmed removal of 1" in send("remove", [asset], "completed")
-print(send("show", [hidden], "completed"))
+# Build two distinct, valid QuickTime fixtures with an extra top-level free atom.
+# Import through the tested receiver to obtain actual PhotoKit identifiers.
+preview_assets = []
+for i in (1, 2):
+    padding = bytes(i)
+    data = Path("Tests/restore-fixture.mov").read_bytes() + struct.pack(">I4s", 8 + i, b"free") + padding
+    directory = restore.parent / hashlib.sha256(data).hexdigest()
+    directory.mkdir()
+    temp = directory / "preview.partial"
+    temp.write_bytes(data)
+    temp.rename(directory / f"preview-{i}.mov")
+    identifier = wait_for(lambda: (directory / "imported.receipt").read_text()).strip().split("/")[0]
+    preview_assets.append(str(UUID(identifier)).upper())
+print(send("show", preview_assets, "completed"))

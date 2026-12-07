@@ -26,11 +26,18 @@ final class RestoreUITests: XCTestCase {
         (systemButton.exists ? systemButton : appButton).tap()
         // The show command may hand off to Photos or show the exact video here.
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
-        let preview = app.staticTexts["Video 1 of 1"]
-        if !preview.waitForExistence(timeout: 5) {
-            _ = photos.wait(for: .runningForeground, timeout: 20)
-            app.activate()
+        func checkVideo(_ number: Int) {
+            let preview = app.staticTexts["Video \(number) of 2"]
+            let presented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                photos.state == .runningForeground || preview.exists
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [presented], timeout: 60), .completed)
+            if photos.wait(for: .runningForeground, timeout: 4) { app.activate() }
+            XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
         }
-        XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
+        checkVideo(1)
+        app.buttons["Next video"].tap()
+        checkVideo(2)
+        XCTAssertFalse(app.buttons["Next video"].isEnabled)
     }
 }

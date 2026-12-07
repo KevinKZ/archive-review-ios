@@ -71,6 +71,6 @@ for expected in 0 1; do
   test "$(sqlite3 -readonly "$photos" "SELECT ZHIDDEN FROM $table WHERE ZUUID = '$asset_id' COLLATE NOCASE")" = "$expected"
 done
 normal_uuid=$(cut -d/ -f1 "$job/imported.receipt")
-test "$(sqlite3 -readonly "$photos" "SELECT ZTRASHEDSTATE FROM $table WHERE ZUUID = '$normal_uuid' COLLATE NOCASE")" != "0"
+test "$(sqlite3 -readonly "$photos" "SELECT count(*) FROM $table WHERE ZUUID = '$normal_uuid' COLLATE NOCASE AND ZTRASHEDSTATE > 0")" = "1"
 echo "The synthetic USB deletion moved the selected video to Recently Deleted."
 echo "PhotoKit committed the restore and consumed the verified source."

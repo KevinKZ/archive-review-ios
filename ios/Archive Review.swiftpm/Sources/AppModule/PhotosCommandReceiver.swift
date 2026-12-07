@@ -80,16 +80,24 @@ final class PhotosCommandReceiver: ObservableObject {
             }
             let wanted = Set(command.assets)
             var found: [UUID: PHAsset] = [:]
-            PHAsset.fetchAssets(with: .video, options: libraryFetchOptions()).enumerateObjects { asset, _, stop in
-                if let raw = asset.localIdentifier.split(separator: "/").first,
-                   let id = UUID(uuidString: String(raw)), wanted.contains(id) {
-                    found[id] = asset
-                    if found.count == wanted.count { stop.pointee = true }
+            func match(_ candidates: PHFetchResult<PHAsset>) {
+                candidates.enumerateObjects { asset, _, stop in
+                    if asset.mediaType == .video, let raw = asset.localIdentifier.split(separator: "/").first,
+                       let id = UUID(uuidString: String(raw)), wanted.contains(id) {
+                        found[id] = asset
+                        if found.count == wanted.count { stop.pointee = true }
+                    }
                 }
+            }
+            match(PHAsset.fetchAssets(with: .video, options: libraryFetchOptions()))
+            if found.count < wanted.count,
+               let hidden = PHAssetCollection.fetchAssetCollections(with: .smartAlbum,
+                   subtype: .smartAlbumAllHidden, options: nil).firstObject {
+                match(PHAsset.fetchAssets(in: hidden, options: libraryFetchOptions()))
             }
             let ordered = command.assets.compactMap { found[$0] }
             guard ordered.count == wanted.count else {
-                throw ReviewError("Photos can access \(ordered.count) of \(wanted.count) selected videos. The command stopped.")
+                throw ReviewError("Photos can access \(ordered.count) of \(wanted.count) selected videos. A locked Hidden collection, limited access, or an item removed since the Windows scan can cause this. The command stopped.")
             }
             guard !Task.isCancelled, UIApplication.shared.applicationState == .active else {
                 throw ReviewError("Archive Review left the foreground before it could execute the command.")
