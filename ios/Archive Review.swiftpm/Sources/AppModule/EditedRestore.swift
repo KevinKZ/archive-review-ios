@@ -12,6 +12,7 @@ private struct CaptureRequest: Decodable {
 private struct RestoreRequest: Decodable {
     let bundle: EditedMovie
     let hidden: Bool
+    let favorite: Bool?
 }
 
 private func importSet(_ resources: [MovieResource]) throws -> [MovieResource] {
@@ -148,6 +149,7 @@ private func restoreResources(_ job: URL, request: RestoreRequest, preserveHidde
         do {
             try PHPhotoLibrary.shared().performChangesAndWait {
                 let change = PHAssetCreationRequest.forAsset()
+                if request.favorite == true { change.isFavorite = true }
                 if let date { change.creationDate = date }
                 if let location { change.location = location }
                 if request.hidden && preserveHidden { change.isHidden = true }
@@ -174,6 +176,9 @@ private func restoreResources(_ job: URL, request: RestoreRequest, preserveHidde
     }
     let original = try await duration(asset, .original)
     let current = try await duration(asset, .current)
+    if request.favorite == true && !asset.isFavorite {
+        throw ReviewError("The restored video could not be verified as a Favorite.")
+    }
     guard abs(original - bundle.originalSeconds) < 0.05, abs(current - bundle.currentSeconds) < 0.05,
           abs(asset.duration - bundle.currentSeconds) < 0.05 else {
         throw ReviewError("Restored durations differ. Photos reports \(current)s current and \(original)s original.")
@@ -187,7 +192,8 @@ private func restoreResources(_ job: URL, request: RestoreRequest, preserveHidde
         }
         guard matched else { throw ReviewError("Restored resource type \(r.type) differs from the archive.") }
     }
-    let receipt: [String: Any] = ["asset": id, "originalSeconds": original, "currentSeconds": current,
+    let receipt: [String: Any] = ["asset": id, "favorite": asset.isFavorite,
+                                  "originalSeconds": original, "currentSeconds": current,
                                   "originalSHA256": bundle.resources.first { $0.type == 2 }!.digest]
     try JSONSerialization.data(withJSONObject: receipt).write(to: job.appendingPathComponent("verified.json"), options: .atomic)
     for r in bundle.resources { try? fm.removeItem(at: job.appendingPathComponent("resource-\(r.fileSlot)")) }

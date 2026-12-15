@@ -35,6 +35,44 @@ private struct ExportJob: Identifiable {
         return confirmsVideoExport(ack, job: id, digest: record.digest)
     }
     var payload: URL { folder.appendingPathComponent("resource-6") }
+
+    // An older USB import may have created the flattened asset without its heart.
+    // Resolve that exact import using its receipt, even after staging was cleared.
+    func importedCopy(_ record: ExportRecord) -> String? {
+        guard record.favorite, record.asset == order.asset, record.version == order.version,
+              acknowledged(record) else { return nil }
+        let inbox = folder.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Restore Inbox")
+        let job = inbox.appendingPathComponent(record.digest + (record.hidden ? ".hidden" : ""))
+        guard let id = try? String(contentsOf: job.appendingPathComponent("imported.receipt"), encoding: .utf8),
+              let first = id.split(separator: "/").first, let uuid = UUID(uuidString: String(first)),
+              uuid != record.asset else { return nil }
+        return id
+    }
+}
+
+private func restoreFavorite(_ id: String, record: ExportRecord, network: Bool) async throws {
+    func lookup() throws -> PHAsset {
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: libraryFetchOptions())
+        guard let asset = result.firstObject, asset.mediaType == .video else {
+            throw ReviewError("The previously imported video is unavailable in Photos.")
+        }
+        return asset
+    }
+    let asset = try lookup()
+    let originals = PHAssetResource.assetResources(for: asset).filter { $0.type == .video }
+    guard originals.count == 1,
+          try await ResourceRead().read(originals[0], network: network) == Fingerprint(record.bytes, record.digest) else {
+        throw ReviewError("The imported movie differs from this export. Favorite was left unchanged.")
+    }
+    if asset.isFavorite { return }
+    guard asset.canPerform(.properties), try lookup().modificationDate == asset.modificationDate else {
+        throw ReviewError("The video changed or cannot be updated. Refresh and try again.")
+    }
+    try await PHPhotoLibrary.shared().performChanges {
+        PHAssetChangeRequest(for: asset).isFavorite = true
+    }
+    guard try lookup().isFavorite else { throw ReviewError("Photos did not confirm the Favorite change.") }
 }
 
 private func exportJobs() throws -> [ExportJob] {
@@ -149,6 +187,7 @@ struct PhotosExportView: View {
     @State private var message = ""
     @State private var busy = false
     @State private var confirm: ExportJob?
+    @State private var confirmedFavorites = Set<String>()
     @State private var picked: PhotosPickerItem?
 
     private func addPicked(_ item: PhotosPickerItem) async throws {
@@ -195,6 +234,18 @@ struct PhotosExportView: View {
                 Section {
                     if let record = job.record {
                         Text("\(record.filename) · \(record.seconds, specifier: "%.1f") s")
+                        if let id = job.importedCopy(record) {
+                            if confirmedFavorites.contains(id) {
+                                Label("Imported copy verified as Favorite", systemImage: "heart.fill")
+                            } else {
+                                Button("Restore Favorite on imported copy") {
+                                    run {
+                                        try await restoreFavorite(id, record: record, network: network)
+                                        confirmedFavorites.insert(id)
+                                    }
+                                }
+                            }
+                        }
                         if !FileManager.default.fileExists(atPath: job.payload.path) {
                             Text("Staged file cleared")
                         } else if job.acknowledged(record) {

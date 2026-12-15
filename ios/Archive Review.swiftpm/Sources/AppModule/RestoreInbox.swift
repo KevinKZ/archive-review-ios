@@ -50,8 +50,10 @@ actor RestoreInbox {
         let fm = FileManager.default
         let inbox = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Restore Inbox")
         try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
-        let capability = inbox.appendingPathComponent("hidden-restores-v1")
-        if !fm.fileExists(atPath: capability.path) { try Data().write(to: capability, options: .atomic) }
+        for name in ["hidden-restores-v1", "favorite-restores-v1"] {
+            let capability = inbox.appendingPathComponent(name)
+            if !fm.fileExists(atPath: capability.path) { try Data().write(to: capability, options: .atomic) }
+        }
         let jobs = try fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                                               options: [.skipsHiddenFiles])
         for job in jobs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -88,12 +90,15 @@ actor RestoreInbox {
                 }
                 try Task.checkCancellation()
                 let (date, location) = Self.captureMetadata(file)
+                // The sender publishes this marker before the verified movie's final rename.
+                let favorite = fm.fileExists(atPath: job.appendingPathComponent("favorite-v1").path)
                 // A durable pending receipt prevents a second creation if the process
                 // stops between the Photos commit and publication of the final receipt.
                 try Data().write(to: pending, options: .withoutOverwriting)
                 do {
                     try PHPhotoLibrary.shared().performChangesAndWait {
                         let request = PHAssetCreationRequest.forAsset()
+                        if favorite { request.isFavorite = true }
                         if wasHidden && preserveHidden { request.isHidden = true }
                         if let date { request.creationDate = date }
                         if let location { request.location = location }

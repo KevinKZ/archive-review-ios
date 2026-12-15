@@ -30,9 +30,10 @@ stage_fixtures() {
   for i in {1..180}; do
     container=$(xcrun simctl get_app_container "$device" "$bundle" data 2>/dev/null || true)
     inbox="$container/Documents/Restore Inbox"
-    if [[ -n "$container" && -f "$inbox/hidden-restores-v1" ]]; then
+    if [[ -n "$container" && -f "$inbox/hidden-restores-v1" && -f "$inbox/favorite-restores-v1" ]]; then
       job="$inbox/$digest"
       mkdir -p "$job" "$job.hidden"
+      touch "$job.hidden/favorite-v1"
       cp Tests/restore-fixture.mov "$job/restore-fixture.partial"
       cp Tests/restore-fixture.mov "$job.hidden/hidden-fixture.partial"
       mv "$job/restore-fixture.partial" "$job/restore-fixture.mov"
@@ -71,7 +72,9 @@ for expected in 0 1; do
   table=$(sqlite3 -readonly "$photos" "SELECT name FROM sqlite_master WHERE name IN ('ZASSET','ZGENERICASSET') ORDER BY name LIMIT 1")
   test -n "$table"
   test "$(sqlite3 -readonly "$photos" "SELECT ZHIDDEN FROM $table WHERE ZUUID = '$asset_id' COLLATE NOCASE")" = "$expected"
+  test "$(sqlite3 -readonly "$photos" "SELECT ZFAVORITE FROM $table WHERE ZUUID = '$asset_id' COLLATE NOCASE")" = "$expected"
 done
+echo "PhotoKit preserved the Favorite marker and the legacy unmarked import."
 normal_uuid=$(cut -d/ -f1 "$job/imported.receipt")
 test "$(sqlite3 -readonly "$photos" "SELECT count(*) FROM $table WHERE ZUUID = '$normal_uuid' COLLATE NOCASE AND ZTRASHEDSTATE > 0")" = "1"
 echo "The synthetic USB deletion moved the selected video to Recently Deleted."
