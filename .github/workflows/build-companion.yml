@@ -2,6 +2,14 @@ name: Build Archive Review for iPhone
 on:
   workflow_dispatch:
     inputs:
+      macos_image:
+        description: Standard hosted Mac image
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - macos-15-intel
+        default: macos-15
       run_simulator_tests:
         description: Run the automatic Photos import simulator test
         type: boolean
@@ -18,7 +26,7 @@ jobs:
       - run: swift test --package-path "ios/Archive Review.swiftpm"
   build:
     needs: test
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_image }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
