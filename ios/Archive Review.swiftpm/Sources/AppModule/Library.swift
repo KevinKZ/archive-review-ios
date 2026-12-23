@@ -104,6 +104,8 @@ actor DeviceLibrary {
             throw ReviewError("Allow Photos access in Settings to compare your exported videos.")
         }
         let families = Set(names.map(Matcher.nameFamily))
+        let flattened = Set(files.compactMap { $0.flattened?.asset.uuidString })
+        var renders: [String: PHAssetResource] = [:]
         let videos = PHAsset.fetchAssets(with: .video, options: libraryFetchOptions())
         let liveOptions = libraryFetchOptions()
         liveOptions.predicate = NSPredicate(format: "(mediaSubtype & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
@@ -115,7 +117,12 @@ actor DeviceLibrary {
                 try Task.checkCancellation()
                 if i % 100 == 0 { await progress("Searching \(i + 1) of \(assets.count) \(label)…") }
                 let asset = assets.object(at: i)
-                for resource in PHAssetResource.assetResources(for: asset) {
+                let resources = PHAssetResource.assetResources(for: asset)
+                if let uid = asset.localIdentifier.split(separator: "/").first, flattened.contains(uid.uppercased()) {
+                    let current = resources.filter { $0.type == .fullSizeVideo }
+                    if current.count == 1 { renders[asset.localIdentifier] = current[0] }
+                }
+                for resource in resources {
                     guard let role = videoRole(resource.type) else { continue }
                     let filename = resource.originalFilename
                     let family = Matcher.nameFamily(filename)
@@ -132,13 +139,23 @@ actor DeviceLibrary {
             try Task.checkCancellation()
             let (asset, resource) = pair
             await progress("Verifying \(index + 1) of \(reads.count) · \(resource.originalFilename)")
-            let candidate = try await Candidate.verify(asset, allowDownloads: network, describe: {
+            var candidate = try await Candidate.verify(asset, allowDownloads: network, describe: {
                 let failure = PhotosFailure($0)
                 return (failure.needsNetwork, failure.description)
             }) { allowNetwork in
                 try await ResourceRead().read(resource, network: allowNetwork)
             }
             try Task.checkCancellation()
+            if let original = candidate.fingerprint, let render = renders[asset.id] {
+                await progress("Checking flattened backup · \(resource.originalFilename)")
+                do {
+                    let current = try await ResourceRead().read(render, network: network)
+                    candidate = Candidate(asset, original, detail: candidate.readDetail, current: current)
+                } catch {
+                    try Task.checkCancellation()
+                    candidate = Candidate(asset, original, detail: PhotosFailure(error).description)
+                }
+            }
             candidates[Matcher.key(resource.originalFilename), default: []].append(candidate)
         }
         return Matcher.resolve(files, candidates: candidates, observations: observations)

@@ -26,6 +26,14 @@ struct ReviewProblem {
     }
 }
 
+public struct FlattenedBackup: Decodable {
+    public let asset: UUID
+    public let filename, digest: String
+    public let bytes: Int64
+    public let seconds: Double
+    public var fingerprint: Fingerprint { Fingerprint(bytes, digest) }
+}
+
 public struct ExportedVideo: Identifiable {
     public let id: String      // Full DCIM path from the PC manifest
     public let filename: String
@@ -33,6 +41,7 @@ public struct ExportedVideo: Identifiable {
     let problem: ReviewProblem?
     public var issue: String? { problem?.message }
     public var historicalReview: HistoricalReview?
+    public var flattened: FlattenedBackup? = nil
 }
 
 public struct HistoricalReview: Decodable {
@@ -50,8 +59,10 @@ private struct Manifest: Decodable {
         let source_bytes: Int64
         let sha256: String?
         let historical_review: HistoricalReview?
+        let flattened_backup: FlattenedBackup?
         var fingerprint: Fingerprint? {
-            guard status == "verified", source_bytes > 0, let hash = sha256?.lowercased(),
+            guard status == "verified" || status == "flattened_verified",
+                  source_bytes > 0, let hash = sha256?.lowercased(),
                   hash.utf8.count == 64, hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
             else { return nil }
             return Fingerprint(source_bytes, hash)
@@ -94,6 +105,16 @@ public enum ExportReader {
                   row.source == "/" + row.file, byPath[row.source] == nil,
                   (row.role == "selected video") == selection.contains(row.source)
             else { throw InvalidBatch("The manifest contains inconsistent file paths or selections.") }
+            if let flat = row.flattened_backup {
+                guard row.status == "flattened_verified", row.fingerprint != nil,
+                      flat.bytes > 0, flat.seconds.isFinite, flat.seconds > 0, !flat.filename.isEmpty,
+                      !flat.filename.contains("/"), !flat.filename.contains("\\"),
+                      flat.digest != row.fingerprint?.sha256, flat.digest.utf8.count == 64,
+                      flat.digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+                else { throw InvalidBatch("Invalid flattened backup. Sync again from Windows.") }
+            } else if row.status == "flattened_verified" {
+                throw InvalidBatch("Missing flattened backup details. Sync again from Windows.")
+            }
             byPath[row.source] = row
             if row.fingerprint == nil { incomplete.insert(row.group) }
             if stillExtensions.contains((row.source as NSString).pathExtension.lowercased()) {
@@ -108,8 +129,9 @@ public enum ExportReader {
             else if incomplete.contains(row.group) { problem = ReviewProblem(.archive, "Related export file was not verified") }
             else if groupsWithStills.contains(row.group) { problem = ReviewProblem(.related, "Export includes a matching still image. This may be a Live Photo.") }
             else { problem = nil }
-            return ExportedVideo(id: path, filename: (path as NSString).lastPathComponent,
-                                 fingerprint: row.fingerprint, problem: problem, historicalReview: row.historical_review)
+            return ExportedVideo(id: path, filename: row.flattened_backup?.filename ?? (path as NSString).lastPathComponent,
+                                 fingerprint: row.fingerprint, problem: problem, historicalReview: row.historical_review,
+                                 flattened: row.flattened_backup)
         }
         let started = batch.started_utc.flatMap { timestamp in
             let format = ISO8601DateFormatter()
@@ -138,8 +160,10 @@ public struct Candidate {
     public let video: PhoneVideo
     public let fingerprint: Fingerprint? // nil when Photos could not supply all original bytes
     public let readDetail: String?
-    public init(_ video: PhoneVideo, _ fingerprint: Fingerprint?, detail: String? = nil) {
+    public let current: Fingerprint?
+    public init(_ video: PhoneVideo, _ fingerprint: Fingerprint?, detail: String? = nil, current: Fingerprint? = nil) {
         self.video = video; self.fingerprint = fingerprint; self.readDetail = detail
+        self.current = current
     }
 
     public static func verify(_ asset: PhoneVideo, allowDownloads: Bool,
@@ -233,6 +257,12 @@ public enum Matcher {
             }
             else if Set(exact.map { $0.video.id }).count != 1 { row.problem = ReviewProblem(.ambiguous, "Multiple Photos items contain this exact original") }
             else if !exact[0].video.editable { row.problem = ReviewProblem(.readOnly, "Photos does not allow deletion of this item") }
+            else if let flat = file.flattened,
+                    exact[0].video.id.split(separator: "/").first.map(String.init)?.uppercased() != flat.asset.uuidString ||
+                    abs(exact[0].video.duration - flat.seconds) >= 0.05 || exact[0].current != flat.fingerprint {
+                row.problem = ReviewProblem(.archive, "Could not confirm this Photos edit against the flattened PC backup. Check access and sync again.")
+                row.detail = exact[0].readDetail
+            }
             else {
                 row.video = exact[0].video
                 row.detail = exact[0].readDetail

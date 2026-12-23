@@ -239,6 +239,11 @@ private struct FileRow: View {
             if let issue = row.issue, row.status != .missing, row.status != .different {
                 Text(issue).font(.subheadline).foregroundStyle(.secondary)
             } else if let video = row.video, let fingerprint = row.file.fingerprint {
+                if let flat = row.file.flattened {
+                    Label("Verified flattened backup", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    Text("PC keeps only the edited video (\(ByteCountFormatter.string(fromByteCount: flat.bytes, countStyle: .file))). The full original cannot be restored from this backup.")
+                        .font(.subheadline).foregroundStyle(.orange)
+                }
                 let size = ByteCountFormatter.string(fromByteCount: fingerprint.bytes, countStyle: .file)
                 let seconds = Int(max(0, video.duration.rounded()))
                 Text("\(size) · \(seconds / 60)m \(seconds % 60)s · SHA-256 matched").font(.subheadline)
@@ -277,6 +282,9 @@ private struct ConfirmationView: View {
                         }
                     }
                 } header: { Text("\(rows.count) selected") } footer: {
+                    if rows.contains(where: { $0.file.flattened != nil }) {
+                        Text("For flattened backups, removal also moves the editable original to Recently Deleted. Only the rendered edit remains on the PC.").bold()
+                    }
                     Text("The match verifies the original video. Edits and album membership may exist only in Photos. Removal syncs to your other devices and Shared Library participants. Recently Deleted normally keeps videos for 30 days. If you’re over your iCloud storage limit, Apple says deletion can be immediate.")
                 }
                 Button(role: .destructive) { onConfirm(rows) } label: {

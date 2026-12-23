@@ -31,6 +31,27 @@ final class ReviewTests: XCTestCase {
         return Matcher.resolve(files, candidates: ["img_0001.mov": candidates])[0]
     }
 
+    func testFlattenedReviewRequiresBothVersionsAndAssetIdentity() throws {
+        var row = record(first, status: "flattened_verified")
+        XCTAssertThrowsError(try read([first], [row]))
+        let id = UUID().uuidString
+        let render = Fingerprint(2, String(repeating: "d", count: 64))
+        row["flattened_backup"] = ["asset": id, "filename": "Camera.mov", "digest": render.sha256,
+                                   "seconds": 10, "bytes": 2] as [String: Any]
+        let files = try read([first], [row])
+        func result(_ asset: String, _ current: Fingerprint?, _ original: Fingerprint?) -> ReviewRow {
+            Matcher.resolve(files, candidates: ["camera.mov": [Candidate(phone(asset + "/L0/001"), original, current: current)]])[0]
+        }
+        XCTAssertEqual(result(id, render, fingerprint).status, .verified)
+        XCTAssertEqual(files[0].fingerprint, fingerprint)
+        XCTAssertNil(result(id, nil, fingerprint).video)
+        XCTAssertNil(result(id, fingerprint, fingerprint).video)
+        XCTAssertNil(result(id, render, render).video)
+        XCTAssertNil(result(UUID().uuidString, render, fingerprint).video)
+        row["status"] = "verified"
+        XCTAssertThrowsError(try read([first], [row]))
+    }
+
     func testManifestWrittenByWindowsExporter() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "windows-manifest", withExtension: "json", subdirectory: "Fixtures"))
         let batch = try ExportReader.read(Data(contentsOf: url))
