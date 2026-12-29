@@ -2,6 +2,12 @@
 
 Archive Review opens a Windows **iPhone Video Archive** export manifest and compares it with standalone videos in Apple Photos. You choose which verified matches to move to Recently Deleted on the phone. The app uses the iPhone's Photos permission. It has no sign-in screen, analytics, server, or third-party dependencies.
 
+## Show on iPhone (1.12)
+
+Keep Archive Review in the foreground on the unlocked phone. Choose **Show on iPhone** on one Windows video. Archive Review resolves its Photos identifier and opens a search for videos on the capture day in the phone's current time zone. Pick the matching thumbnail. A successful handoff only means iOS accepted the search link. Search indexing, language, and iOS version can affect results. The Photos search URL is undocumented.
+
+For the exact clip, return to Archive Review and tap **View Windows selection**. Hidden videos, missing dates and declined links use the in-app preview directly. Previewing a cloud-only video may require an iCloud download. Bring Archive Review back to the foreground before sending another command. Showing a video does not change the Photos library.
+
 ## Build for iPhone from Windows using GitHub Actions
 
 Use a dedicated public repository for the contents of **Archive Review - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.

@@ -16,6 +16,8 @@ private struct CommandReceipt: Encodable {
     let assets: [UUID]
     let state: String
     let message: String
+    let presentation: String?
+    let capture: String?
 }
 
 @MainActor
@@ -24,6 +26,7 @@ final class PhotosCommandReceiver: ObservableObject {
     @Published var videos: [PHAsset] = []
     @Published var index = 0
     @Published var showing = false
+    @Published var previewNote = ""
     private var processing = false
     private var tick: Int { Int(ProcessInfo.processInfo.systemUptime) }
 
@@ -61,9 +64,10 @@ final class PhotosCommandReceiver: ObservableObject {
 
     private func process(_ command: PhotosCommand, in folder: URL, session: UUID) async {
         let receipt = folder.appendingPathComponent("receipt.json")
-        func record(_ state: String, _ message: String) throws {
+        func record(_ state: String, _ message: String, presentation: String? = nil, capture: String? = nil) throws {
             let result = CommandReceipt(id: command.id, session: command.session, action: command.action,
-                                        assets: command.assets, state: state, message: message)
+                                        assets: command.assets, state: state, message: message,
+                                        presentation: presentation, capture: capture)
             try JSONEncoder().encode(result).write(to: receipt, options: .atomic)
             status = message
         }
@@ -115,11 +119,16 @@ final class PhotosCommandReceiver: ObservableObject {
             case .show:
                 videos = ordered
                 index = 0
-                showing = true
-                let opened = await openCurrentInPhotos()
-                try record("completed", opened
-                    ? "Opened Photos for video 1 of \(ordered.count). Return to Archive Review for the exact preview or the next video."
-                    : "Photos declined the link. Video 1 of \(ordered.count) is ready in Archive Review.")
+                // Finish writing the receipt even if iOS backgrounds us during the handoff.
+                let task = UIApplication.shared.beginBackgroundTask(withName: "Photos search receipt")
+                defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
+                if let search = try await openCurrentInPhotos() {
+                    try record("completed", "Photos accepted the date search. Select the matching video or return to Archive Review for the exact preview.",
+                               presentation: "search", capture: search.capture)
+                } else {
+                    showing = true
+                    try record("completed", previewNote, presentation: "preview")
+                }
             }
         } catch {
             if applied {
@@ -131,12 +140,27 @@ final class PhotosCommandReceiver: ObservableObject {
         }
     }
 
-    func openCurrentInPhotos() async -> Bool {
+    @discardableResult
+    func openCurrentInPhotos() async throws -> PhotosSearch? {
         guard videos.indices.contains(index),
-              let raw = videos[index].localIdentifier.split(separator: "/").first,
-              let id = UUID(uuidString: String(raw)),
-              let url = URL(string: "photos-navigation://asset?uuid=" + id.uuidString) else { return false }
-        return await UIApplication.shared.open(url)
+              let asset = PHAsset.fetchAssets(withLocalIdentifiers: [videos[index].localIdentifier],
+                                             options: libraryFetchOptions()).firstObject,
+              asset.mediaType == .video else {
+            previewNote = "Photos can no longer access this selection. Refresh the Windows library."
+            throw ReviewError(previewNote)
+        }
+        guard let search = PhotosSearch(date: asset.creationDate, hidden: asset.isHidden) else {
+            previewNote = asset.isHidden
+                ? "Hidden videos stay in Archive Review for private preview."
+                : "No searchable capture date. Preview the video in Archive Review."
+            return nil
+        }
+        guard await UIApplication.shared.open(search.url) else {
+            previewNote = "Photos declined the search. Preview the video in Archive Review."
+            return nil
+        }
+        previewNote = "Photos searches by date. Use this preview for the exact selection."
+        return search
     }
 }
 
@@ -152,12 +176,13 @@ struct CommandVideoView: View {
                     Text("Video \(receiver.index + 1) of \(receiver.videos.count)").font(.headline)
                     VideoPreview(assetID: asset.localIdentifier, filename: name, allowDownloads: network)
                         .id(asset.localIdentifier)
-                    Text("If Photos opens elsewhere, this preview shows the exact selection.").font(.footnote)
+                    Text(receiver.previewNote).font(.footnote)
                     HStack {
-                        Button("Open in Photos") { Task { _ = await receiver.openCurrentInPhotos() } }
+                        Button("Open in Photos") { Task { _ = try? await receiver.openCurrentInPhotos() } }
+                            .disabled(asset.isHidden || asset.creationDate == nil)
                         Button("Next video") {
                             receiver.index += 1
-                            Task { _ = await receiver.openCurrentInPhotos() }
+                            Task { _ = try? await receiver.openCurrentInPhotos() }
                         }.disabled(receiver.index + 1 >= receiver.videos.count)
                     }
                 }.padding()
