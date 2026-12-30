@@ -6,22 +6,31 @@ final class RestoreUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.navigationBars["Photo Shuttle"].waitForExistence(timeout: 30))
+        // Check preferences before granting access starts the simulated sender.
+        // check-restore.sh verifies both receipts and the actual Hidden and Favorite
+        // flags in Photos. A later export can replace the transient restore banner.
+        let toggle = app.switches["enableUSBRestores"].firstMatch
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(app.switches["cloudDownloads"].firstMatch.value as? String, "1")
+        XCTAssertEqual(app.switches["preserveHiddenOnRestore"].firstMatch.value as? String, "1")
+        app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Allow Photos access"].waitForExistence(timeout: 30))
         app.buttons["Allow Photos access"].tap()
-        let toggle = app.switches["enableUSBRestores"].firstMatch
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let imported = app.staticTexts["Restored hidden-fixture.mov to Hidden."]
         let fullAccess = NSPredicate(format: "label IN %@", ["Allow Full Access", "Allow Access to All Photos", "Allow", "OK"])
         let systemAccess = springboard.buttons.matching(fullAccess).firstMatch
         let appAccess = app.buttons.matching(fullAccess).firstMatch
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            imported.exists || systemAccess.exists || appAccess.exists
+            systemAccess.exists || appAccess.exists
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 100), .completed, springboard.debugDescription)
         // A tap during the system alert's entrance animation can be ignored.
-        // Do not open Settings until authorization has actually reached the app:
-        // XCTest's default interruption handler would otherwise choose Don't Allow.
+        // Wait for authorization before continuing with the simulated commands.
+        // XCTest's default interruption handler can otherwise choose Don't Allow.
         let authorized = app.staticTexts["Full"]
         for _ in 0..<4 {
             if authorized.exists { break }
@@ -30,14 +39,6 @@ final class RestoreUITests: XCTestCase {
             if authorized.waitForExistence(timeout: 5) { break }
         }
         XCTAssertTrue(authorized.waitForExistence(timeout: 20), springboard.debugDescription)
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(toggle.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertEqual(toggle.value as? String, "1")
-        XCTAssertEqual(app.switches["cloudDownloads"].firstMatch.value as? String, "1")
-        XCTAssertEqual(app.switches["preserveHiddenOnRestore"].firstMatch.value as? String, "1")
-        XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
-        app.buttons["Done"].tap()
         let positive = NSPredicate(format: "label BEGINSWITH[c] %@ OR label == %@", "Delete", "Allow")
         // The hosted simulator can stall while SpringBoard loads the video thumbnail.
         // Query the system button directly, scoped to the Photos confirmation alert.
