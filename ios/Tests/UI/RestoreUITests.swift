@@ -44,7 +44,16 @@ final class RestoreUITests: XCTestCase {
                 photos.state == .runningForeground || preview.exists
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [presented], timeout: 60), .completed)
-            if photos.wait(for: .runningForeground, timeout: 4) { app.activate() }
+            if photos.wait(for: .runningForeground, timeout: 4) {
+                app.activate()
+                // The first date search leaves the exact selection on the home screen.
+                // Next video returns directly to the already presented preview.
+                if number == 1 {
+                    let selection = app.buttons["View Windows selection"]
+                    XCTAssertTrue(selection.waitForExistence(timeout: 15), app.debugDescription)
+                    selection.tap()
+                }
+            }
             XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
         }
         checkVideo(1)
