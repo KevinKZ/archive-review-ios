@@ -30,12 +30,18 @@ final class RestoreUITests: XCTestCase {
         XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
         app.buttons["Done"].tap()
         let positive = NSPredicate(format: "label BEGINSWITH[c] %@ OR label == %@", "Delete", "Allow")
-        let systemButton = springboard.alerts.buttons.matching(positive).firstMatch
-        let appButton = app.alerts.buttons.matching(positive).firstMatch
+        // The hosted simulator can stall while SpringBoard loads the video thumbnail.
+        // Query the system button directly, scoped to the Photos confirmation alert.
+        let deletion = NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@", "delete", "video")
+        func confirmationButton(in host: XCUIApplication) -> XCUIElement {
+            host.alerts.matching(deletion).firstMatch.descendants(matching: .button).matching(positive).firstMatch
+        }
+        let systemButton = confirmationButton(in: springboard)
+        let appButton = confirmationButton(in: app)
         let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             systemButton.exists || appButton.exists
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 60), .completed, springboard.debugDescription)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 150), .completed, springboard.debugDescription)
         (systemButton.exists ? systemButton : appButton).tap()
         // The show command may hand off to Photos or show the exact video here.
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")

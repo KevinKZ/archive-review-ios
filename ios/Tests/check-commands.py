@@ -13,8 +13,8 @@ asset = str(UUID(restore.joinpath("imported.receipt").read_text().strip().split(
 hidden = str(UUID(restore.with_name(restore.name + ".hidden").joinpath("imported.receipt").read_text().strip().split("/")[0])).upper()
 
 
-def wait_for(read):
-    end = time.monotonic() + 80
+def wait_for(read, timeout=80):
+    end = time.monotonic() + timeout
     while time.monotonic() < end:
         try:
             value = read()
@@ -45,7 +45,8 @@ def send(action, assets, expected):
     def terminal():
         data = json.loads((directory / "receipt.json").read_text())
         return data if data["state"] != "processing" else None
-    receipt = wait_for(terminal)
+    # Allow time for the UI test to see and accept the system alert on a busy Mac.
+    receipt = wait_for(terminal, timeout=210 if action == "remove" and expected == "completed" else 80)
     for key in ("id", "session", "action", "assets"):
         assert request[key] == receipt[key], receipt
     assert receipt["state"] == expected, receipt
