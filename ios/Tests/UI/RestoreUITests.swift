@@ -19,8 +19,17 @@ final class RestoreUITests: XCTestCase {
             imported.exists || systemAccess.exists || appAccess.exists
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 100), .completed, springboard.debugDescription)
-        if systemAccess.exists { systemAccess.tap() }
-        else if appAccess.exists { appAccess.tap() }
+        // A tap during the system alert's entrance animation can be ignored.
+        // Do not open Settings until authorization has actually reached the app:
+        // XCTest's default interruption handler would otherwise choose Don't Allow.
+        let authorized = app.staticTexts["Full"]
+        for _ in 0..<4 {
+            if authorized.exists { break }
+            if systemAccess.exists && systemAccess.isHittable { systemAccess.tap() }
+            else if appAccess.exists && appAccess.isHittable { appAccess.tap() }
+            if authorized.waitForExistence(timeout: 5) { break }
+        }
+        XCTAssertTrue(authorized.waitForExistence(timeout: 20), springboard.debugDescription)
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
         app.buttons["Settings"].tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 15), app.debugDescription)
