@@ -5,11 +5,10 @@ final class RestoreUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        XCTAssertTrue(app.buttons["Allow Photos access"].waitForExistence(timeout: 30))
+        app.buttons["Allow Photos access"].tap()
         let toggle = app.switches["enableUSBRestores"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 40), app.debugDescription)
-        if toggle.value as? String != "1" {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        }
+
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let imported = app.staticTexts["Restored hidden-fixture.mov to Hidden."]
         let fullAccess = NSPredicate(format: "label IN %@", ["Allow Full Access", "Allow Access to All Photos", "Allow", "OK"])
@@ -21,7 +20,14 @@ final class RestoreUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 100), .completed, springboard.debugDescription)
         if systemAccess.exists { systemAccess.tap() }
         else if appAccess.exists { appAccess.tap() }
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(app.switches["cloudDownloads"].firstMatch.value as? String, "1")
+        XCTAssertEqual(app.switches["preserveHiddenOnRestore"].firstMatch.value as? String, "1")
         XCTAssertTrue(imported.waitForExistence(timeout: 90), app.debugDescription)
+        app.buttons["Done"].tap()
         let positive = NSPredicate(format: "label BEGINSWITH[c] %@ OR label == %@", "Delete", "Allow")
         let systemButton = springboard.alerts.buttons.matching(positive).firstMatch
         let appButton = app.alerts.buttons.matching(positive).firstMatch

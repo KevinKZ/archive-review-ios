@@ -1,6 +1,12 @@
 # Archive Review for iPhone
 
-Archive Review opens a Windows **iPhone Video Archive** export manifest and compares it with standalone videos in Apple Photos. You choose which verified matches to move to Recently Deleted on the phone. The app uses the iPhone's Photos permission. It has no sign-in screen, analytics, server, or third-party dependencies.
+Archive Review 1.13 is the iPhone and iPad companion for Windows Preview 19. Keep it open in the foreground with Photos access. Windows owns selection, backup decisions and verification. The companion receives progress snapshots, prepares requested original and edited resources, and uses the Photos confirmation sheet for removal.
+
+## Back up from Windows
+
+Select videos once in Windows, choose **Back up selection**, review the group settings and per-video exceptions, then choose **Start backup**. The phone shows selection, transfer activity and results. An idle connection is recognized when progress arrives from Windows. If the connection is lost, reopen the same session in Windows and review unfinished work.
+
+In **Settings**, iCloud downloads, USB restore and preserving Hidden membership default to on. Edit capture works independently of importing. An explicit Windows restore issues a separate, expiring ticket for each job. Older queued files alone cannot start an import. Use **Recovery tools** for legacy manifest review, manual preparation, staging cleanup, replacement and Favorite repair.
 
 ## Show on iPhone (1.12)
 
@@ -10,7 +16,7 @@ For the exact clip, return to Archive Review and tap **View Windows selection**.
 
 ## Build for iPhone from Windows using GitHub Actions
 
-Use a dedicated public repository for the contents of **Archive Review - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
+Use a dedicated public repository for the contents of **Archive Review 1.13 - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
 
 1. Extract the ZIP into an empty folder. Commit its **.github** and **ios** folders to the root of the public repository's default branch. The workflow uses the standard **macos-15** runner, which has zero runner-minute cost for public repositories. Larger macOS runners incur charges even in public repositories. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 2. From Windows, open **Actions → Build Archive Review for iPhone → Run workflow**. The hosted Mac uses its installed iOS SDK. It builds an unsigned device app and checks its architecture, Photos permission text, and file-sharing settings. The build needs no signing secrets. [GitHub's manual workflow guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
@@ -20,13 +26,13 @@ Use a dedicated public repository for the contents of **Archive Review - hosted 
 
 ## Install with Xcode on a Mac
 
-1. Copy **Archive Review.zip** to a Mac with Xcode and unzip it. Open **Archive Review.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
+1. Copy **Archive Review 1.13.zip** to a Mac with Xcode and unzip it. Open **Archive Review.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
 2. Choose your signing team in the app settings. If Xcode asks for a unique bundle identifier, change `local.videoarchive.review` to your own. A personal Apple Account can sign a development build in Xcode.
 3. Connect and unlock your iPhone, trust the Mac, choose the iPhone as the run destination, then press **Run**. Enable Developer Mode on the phone if prompted. After installation, use the app directly on the iPhone with your Windows exports. [Apple's device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
 If you want to review the same synced library on your iPad, you can also try opening the unzipped **Archive Review.swiftpm** in Swift Playground on the iPad, tapping **Run App**, then choosing a manifest in Files. The app compares the originals accessible on that iPad. [Apple's iPad playground guide](https://support.apple.com/guide/playgrounds-ipad/run-your-app-itc650868b1f/ipados)
 
-## Transfer a batch from Windows
+## Review an older backup from Settings → Recovery tools
 
 1. In the Windows archive app, choose **Open batch**. Keep the exported videos and companions on your PC. The iPhone needs only the batch's **manifest.json**.
 2. Open Archive Review 1.4 or later on the unlocked, trusted iPhone. In Windows 1.4 or later, choose **Sync manifest with iPhone…** and pick the session's **manifest.json**. Windows checks for confirmed removals, updates the PC manifest, and sends a verified snapshot over USB. If prompted, enter the Bundle ID displayed on the phone. Tap **Open latest USB manifest** to review remaining videos.
@@ -37,7 +43,7 @@ After Photos confirms a removal, Archive Review saves a receipt and updates its 
 
 ## Restore exported videos into Photos
 
-In Archive Review turn on **Import USB restores into Photos** once and keep the companion open. In the Windows app click **Restore to iPhone…** and select original MOV, MP4, or M4V files in a verified export. Windows queues the selected originals over USB. The companion verifies each SHA-256, hands the original file to Photos, and records a receipt after Photos commits the import. Reopening the companion resumes the queue. The manual **Restore Test** folder stays separate.
+Keep Archive Review open with **Import USB restores into Photos** enabled. Choose **Restore to iPhone** in Windows Preview 19 or later. Windows stages verified files and sends a job-specific authorization. After Photos commits the import, the companion records a receipt. For unprocessed or expired jobs, check Photos and the import status before requesting restore again. Earlier senders without import tickets cannot start new imports.
 
 **Return originally hidden videos to Hidden** is on by default. Windows 1.2 and later records confirmed Hidden membership in the export manifest. Archive Review applies that flag while creating the video in Photos. Turn the switch off before sending a restore to import those videos visibly. Older exports and videos with unknown membership import with normal visibility. For videos with a Hidden flag, use Archive Review 1.3 or later.
 

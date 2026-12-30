@@ -7,17 +7,12 @@ import UniformTypeIdentifiers
 @main
 @MainActor
 struct ArchiveReviewApp: App {
-    var body: some Scene { WindowGroup { ReviewView() } }
+    var body: some Scene { WindowGroup { CompanionHome() } }
 }
 
 @MainActor
-private struct ReviewView: View {
-    @StateObject private var model = ReviewModel()
-    @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var commands = PhotosCommandReceiver()
-    @StateObject private var restores = RestoreMonitor()
-    @AppStorage("automaticUSBRestores") private var autoRestore = false
-    @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
+struct ReviewView: View {
+    @ObservedObject var model: ReviewModel
     @State private var importing = false
     @State private var confirming = false
     @Environment(\.openURL) private var openURL
@@ -30,49 +25,9 @@ private struct ReviewView: View {
                 Section {
                     Button { importing = true } label: { Label("Open PC manifest", systemImage: "doc.badge.plus") }
                     Button { openUSBManifest() } label: { Label("Open latest USB manifest", systemImage: "externaldrive") }
-                    Toggle("Allow downloads from iCloud on this device", isOn: $model.network)
-                } header: {
-                    Text("PC export")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("On Windows, choose Sync manifest with iPhone before review and after removing videos.")
-                        if let id = Bundle.main.bundleIdentifier {
-                            Text("Bundle ID: " + id).textSelection(.enabled)
-                        }
-                    }
-                }
+                } header: { Text("Earlier backups") }
+                  footer: { Text("For recovery of older Windows archive records. New backups are controlled in Windows.") }
                 .disabled(model.scanning || model.submitting || model.needsSave)
-
-                Section {
-                    Text(commands.status).font(.footnote)
-                    if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
-                        Button("Allow Photos access") {
-                            Task { _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-                                commands.status = "Waiting for a Windows command." }
-                        }
-                    }
-                    if !commands.videos.isEmpty {
-                        Button("View Windows selection") { commands.showing = true }
-                    }
-                } header: { Text("Windows commands over USB") }
-
-                NavigationLink("Photos video exports and flattening") {
-                    PhotosExportView(network: model.network)
-                }
-
-                Section {
-                    Toggle("Import USB restores into Photos", isOn: $autoRestore)
-                        .accessibilityIdentifier("enableUSBRestores")
-                    Toggle("Return originally hidden videos to Hidden", isOn: $preserveHidden)
-                        .accessibilityIdentifier("preserveHiddenOnRestore")
-                    if autoRestore {
-                        Text(restores.message).font(.footnote)
-                        if let failure = restores.failure {
-                            Text(failure).font(.footnote)
-                            Button("Retry failed imports") { restores.attempt += 1 }
-                        }
-                    }
-                } header: { Text("Restore from PC") }
 
                 if model.hasBatch || model.scanning {
                     Section {
@@ -171,17 +126,7 @@ private struct ReviewView: View {
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } }
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }
-        .fullScreenCover(isPresented: $commands.showing) {
-            CommandVideoView(receiver: commands, network: model.network)
-        }
-        .task(id: scenePhase) {
-            if scenePhase == .active { await commands.listen() }
-        }
         .tint(.green)
-        .onAppear { model.enableSync() }
-        .task(id: "\(autoRestore)-\(preserveHidden)-\(restores.attempt)") {
-            if autoRestore { await restores.run(preserveHidden: preserveHidden) }
-        }
     }
 
     @ViewBuilder

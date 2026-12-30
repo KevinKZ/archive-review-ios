@@ -59,11 +59,11 @@ func movieHash(_ file: URL) throws -> String {
     return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
 
-private func duration(_ asset: PHAsset, _ version: PHVideoRequestOptionsVersion) async throws -> Double {
+private func duration(_ asset: PHAsset, _ version: PHVideoRequestOptionsVersion, network: Bool = true) async throws -> Double {
     let options = PHVideoRequestOptions()
     options.version = version
     options.deliveryMode = .highQualityFormat
-    options.isNetworkAccessAllowed = true
+    options.isNetworkAccessAllowed = network
     let media: AVAsset = try await withCheckedThrowingContinuation { continuation in
         PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { video, _, info in
             if let video { continuation.resume(returning: video) }
@@ -73,7 +73,7 @@ private func duration(_ asset: PHAsset, _ version: PHVideoRequestOptionsVersion)
     return try await media.load(.duration).seconds
 }
 
-private func captureResources(_ job: URL, request: CaptureRequest) async throws {
+private func captureResources(_ job: URL, request: CaptureRequest, network: Bool) async throws {
     let assets = PHAsset.fetchAssets(with: .video, options: libraryFetchOptions())
     var match: PHAsset?
     assets.enumerateObjects { asset, _, stop in
@@ -93,13 +93,13 @@ private func captureResources(_ job: URL, request: CaptureRequest) async throws 
         let slot = records.contains { $0.type == resource.type.rawValue } ? 1000 + index : resource.type.rawValue
         let fingerprint: Fingerprint
         if resource.type == .video {
-            fingerprint = try await ResourceRead().read(resource, network: true)
+            fingerprint = try await ResourceRead().read(resource, network: network)
             guard fingerprint.sha256 == request.sha256 else { throw ReviewError("The Photos original differs from the PC archive.") }
         } else {
             let file = job.appendingPathComponent("resource-\(slot)")
             if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
             let options = PHAssetResourceRequestOptions()
-            options.isNetworkAccessAllowed = true
+            options.isNetworkAccessAllowed = network
             try await PHAssetResourceManager.default().writeData(for: resource, toFile: file, options: options)
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             fingerprint = Fingerprint(Int64(size), try movieHash(file))
@@ -112,13 +112,13 @@ private func captureResources(_ job: URL, request: CaptureRequest) async throws 
     if !records.contains(where: { $0.type == PHAssetResourceType.fullSizeVideo.rawValue }) {
         let file = job.appendingPathComponent("resource-6")
         if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-        try await renderCurrent(asset, to: file)
+        try await renderCurrent(asset, to: file, network: network)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         records.append(MovieResource(type: 6, filename: "Edited.mov", uti: "com.apple.quicktime-movie",
                                      digest: try movieHash(file), bytes: Int64(size)))
     }
-    let original = try await duration(asset, .original)
-    let current = try await duration(asset, .current)
+    let original = try await duration(asset, .original, network: network)
+    let current = try await duration(asset, .current, network: network)
     let bundle = EditedMovie(asset: request.asset, originalSeconds: original, currentSeconds: current, resources: records)
     let latest = PHAsset.fetchAssets(withLocalIdentifiers: [asset.localIdentifier], options: libraryFetchOptions()).firstObject
     guard bundle.valid(), abs(current - request.currentSeconds) < 0.05,
@@ -200,7 +200,7 @@ private func restoreResources(_ job: URL, request: RestoreRequest, preserveHidde
 }
 
 // Only readiness markers written last by Windows activate a job. Prior companions ignore this inbox.
-func processEditedMovies(preserveHidden: Bool) async throws -> String? {
+func processEditedMovies(preserveHidden: Bool, imports: Bool, network: Bool) async throws -> String? {
     let fm = FileManager.default
     let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Photos Edits v1")
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -212,8 +212,9 @@ func processEditedMovies(preserveHidden: Bool) async throws -> String? {
         let result = job.appendingPathComponent(capture ? "bundle.json" : "verified.json")
         guard fm.fileExists(atPath: marker.path), !fm.fileExists(atPath: failure.path), !fm.fileExists(atPath: result.path) else { continue }
         do {
+            if !capture { guard imports, try claimRestore(job) else { continue } }
             let data = try Data(contentsOf: marker)
-            if capture { try await captureResources(job, request: JSONDecoder().decode(CaptureRequest.self, from: data)) }
+            if capture { try await captureResources(job, request: JSONDecoder().decode(CaptureRequest.self, from: data), network: network) }
             else { try await restoreResources(job, request: JSONDecoder().decode(RestoreRequest.self, from: data), preserveHidden: preserveHidden) }
             return capture ? "Prepared Photos edits for the PC." : "Verified restored playback, original and edit resources in Photos."
         } catch is CancellationError { throw CancellationError() }

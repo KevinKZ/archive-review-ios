@@ -38,6 +38,13 @@ stage_fixtures() {
       cp Tests/restore-fixture.mov "$job.hidden/hidden-fixture.partial"
       mv "$job/restore-fixture.partial" "$job/restore-fixture.mov"
       mv "$job.hidden/hidden-fixture.partial" "$job.hidden/hidden-fixture.mov"
+      # Legacy queued files must remain inert until Windows authorizes each job.
+      sleep 4
+      test ! -e "$job/imported.receipt" && test ! -e "$job.hidden/imported.receipt" || return 1
+      for folder in "$job" "$job.hidden"; do
+        printf '{"job":"%s","request":"%s"}' "$(basename "$folder")" "$(uuidgen)" > "$folder/import.partial"
+        mv "$folder/import.partial" "$folder/import-now.json"
+      done
       for attempt in {1..100}; do
         if [[ -s "$job/imported.receipt" && -s "$job.hidden/imported.receipt" ]]; then
           python3 Tests/check-commands.py "$container/Documents/Photos Commands v1" "$job"

@@ -111,6 +111,10 @@ final class PhotosCommandReceiver: ObservableObject {
                 guard ordered.allSatisfy({ $0.canPerform(.delete) && $0.sourceType == .typeUserLibrary }) else {
                     throw ReviewError("Select only removable videos in your personal or shared iCloud Photos library. Shared Album and computer-synced items are excluded.")
                 }
+                let names = ordered.prefix(3).compactMap { video in
+                    PHAssetResource.assetResources(for: video).first { $0.type == .video }?.originalFilename
+                }.joined(separator: ", ")
+                status = "Confirm removal in Photos · " + names + (ordered.count > 3 ? " and \(ordered.count - 3) more" : "")
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.deleteAssets(ordered as NSArray)
                 }

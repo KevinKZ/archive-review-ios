@@ -9,6 +9,21 @@ import UIKit
 
 // Windows publishes a finished video by rename into Restore Inbox/<sha256>/.
 // Only this queue is consumed. Manifests and manually transferred files stay separate.
+// A queued payload alone is never permission to import. Windows publishes a
+// short-lived, single-use ticket only after an explicit Restore command.
+func claimRestore(_ job: URL) throws -> Bool {
+    struct Ticket: Decodable { let job: String; let request: UUID }
+    let url = job.appendingPathComponent("import-now.json")
+    guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+          (-180...2).contains(modified.timeIntervalSinceNow),
+          let data = try? Data(contentsOf: url),
+          let order = try? JSONDecoder().decode(Ticket.self, from: data),
+          order.job == job.lastPathComponent else { return false }
+    // Never defer an import until an extraction finishes.
+    try FileManager.default.removeItem(at: url)
+    return BackupProgress.read()?.active != true
+}
+
 actor RestoreInbox {
     static let shared = RestoreInbox()
     private var failed = Set<URL>()
@@ -82,7 +97,7 @@ actor RestoreInbox {
                                                        options: [.skipsHiddenFiles]).filter {
                     ["mov", "mp4", "m4v"].contains($0.pathExtension.lowercased())
                 }
-                guard let file = files.first else { continue }
+                guard let file = files.first, try claimRestore(job) else { continue }
                 let attrs = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard files.count == 1, attrs.isRegularFile == true, attrs.isSymbolicLink != true,
                       try originalDigest(file) == digest else {
@@ -136,7 +151,7 @@ final class RestoreMonitor: ObservableObject {
     @Published var attempt = 0
     private let log = Logger(subsystem: "local.videoarchive.review", category: "Photos import")
 
-    func run(preserveHidden: Bool) async {
+    func run(preserveHidden: Bool, imports: Bool, network: Bool) async {
         log.notice("Starting foreground restore watcher")
         while UIApplication.shared.applicationState != .active {
             do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
@@ -157,11 +172,18 @@ final class RestoreMonitor: ObservableObject {
         while !Task.isCancelled {
             do {
                 if UIApplication.shared.applicationState == .active,
-                   let result = try await processEditedMovies(preserveHidden: preserveHidden) {
+                   let result = try await processEditedMovies(preserveHidden: preserveHidden, imports: imports, network: network) {
                     message = result
+                    failure = nil
                     continue
                 }
                 if UIApplication.shared.applicationState == .active,
+                   let result = try await prepareWindowsExport(network: network) {
+                    message = result
+                    failure = nil
+                    continue
+                }
+                if imports, UIApplication.shared.applicationState == .active,
                    let result = try await RestoreInbox.shared.next(preserveHidden: preserveHidden) {
                     message = result
                     continue
@@ -172,7 +194,7 @@ final class RestoreMonitor: ObservableObject {
                 log.error("Import failed: \(ns.domain, privacy: .public) \(ns.code, privacy: .public)")
                 failure = error.localizedDescription
             }
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
 }

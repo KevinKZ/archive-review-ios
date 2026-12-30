@@ -52,6 +52,20 @@ def send(action, assets, expected):
     return receipt["message"]
 
 
+# Prepare an original using the Windows handoff, without touching the recovery UI.
+export = inbox.parent / "Photos Exports v1" / str(uuid4())
+export.mkdir(parents=True)
+(export / "request.json").write_text(json.dumps(dict(asset=asset, filename="restore-fixture.mov", version="original")))
+ticket = export / "prepare.partial"
+ticket.write_text(json.dumps(dict(request=str(uuid4()))))
+ticket.rename(export / "prepare.json")
+record = wait_for(lambda: json.loads((export / "export.json").read_text()))
+assert UUID(record["asset"]) == UUID(asset) and record["version"] == "original"
+payload = (export / "resource-6").read_bytes()
+assert len(payload) == record["bytes"] and hashlib.sha256(payload).hexdigest() == record["digest"]
+assert hashlib.sha256(payload).hexdigest() == restore.name
+print("Automatic preparation preserved the original bytes.", flush=True)
+
 assert "1 of 2" in send("remove", [asset, str(uuid4()).upper()], "failed")
 # The Hidden fixture can be returned only if Photos makes Hidden accessible.
 # A nonexistent second asset makes this request fail atomically in either case.
@@ -70,6 +84,8 @@ for i in (1, 2):
     temp = directory / "preview.partial"
     temp.write_bytes(data)
     temp.rename(directory / f"preview-{i}.mov")
+    temp.write_text(json.dumps({"job": directory.name, "request": str(uuid4())}))
+    temp.rename(directory / "import-now.json")
     identifier = wait_for(lambda: (directory / "imported.receipt").read_text()).strip().split("/")[0]
     preview_assets.append(str(UUID(identifier)).upper())
 print(send("show", preview_assets, "completed"))

@@ -102,7 +102,41 @@ private func sourceAsset(_ job: ExportJob) throws -> PHAsset {
     return match
 }
 
-private func exportMovie(_ job: ExportJob, network: Bool) async throws {
+private actor ExportGate {
+    static let shared = ExportGate()
+    private var busy = Set<UUID>()
+    func prepare(_ job: ExportJob, network: Bool) async throws {
+        guard busy.insert(job.id).inserted else { throw ReviewError("This video is already being prepared.") }
+        defer { busy.remove(job.id) }
+        try await writeMovie(job, network: network)
+    }
+}
+
+func prepareWindowsExport(network: Bool) async throws -> String? {
+    struct Preparation: Decodable { let request: String }
+    for job in try exportJobs() {
+        try Task.checkCancellation()
+        let marker = job.folder.appendingPathComponent("prepare.json")
+        guard FileManager.default.fileExists(atPath: marker.path), job.record == nil,
+              let ticket = try? job.load("prepare.json", as: Preparation.self),
+              UUID(uuidString: ticket.request) != nil else { continue }
+        let errorURL = job.folder.appendingPathComponent("prepare-error.json")
+        if let prior = try? job.load("prepare-error.json", as: [String: String].self),
+           prior["request"] == ticket.request { continue }
+        do {
+            try await ExportGate.shared.prepare(job, network: network)
+            return "Prepared " + job.order.filename + " for Windows."
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            try JSONEncoder().encode(["request": ticket.request, "message": error.localizedDescription])
+                .write(to: errorURL, options: .atomic)
+            throw error
+        }
+    }
+    return nil
+}
+
+private func writeMovie(_ job: ExportJob, network: Bool) async throws {
     let asset = try sourceAsset(job)
     guard job.record == nil else { throw ReviewError("This export is already prepared.") }
     let resources = PHAssetResource.assetResources(for: asset)
@@ -262,7 +296,7 @@ struct PhotosExportView: View {
                             run {
                                 let permission = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
                                 guard [.authorized, .limited].contains(permission) else { throw ReviewError("Allow Photos access in Settings.") }
-                                try await exportMovie(job, network: network)
+                                try await ExportGate.shared.prepare(job, network: network)
                             }
                         }
                     }
