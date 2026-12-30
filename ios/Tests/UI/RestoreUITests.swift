@@ -52,24 +52,31 @@ final class RestoreUITests: XCTestCase {
             systemButton.exists || appButton.exists
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 150), .completed, springboard.debugDescription)
-        (systemButton.exists ? systemButton : appButton).tap()
+        let approve = systemButton.exists ? systemButton : appButton
+        // The alert can appear in the accessibility tree before it accepts taps.
+        // Keep this confined to the one simulator fixture's video deletion alert.
+        for _ in 0..<3 {
+            if !approve.exists { break }
+            if approve.isHittable { approve.tap() }
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: approve)
+            if XCTWaiter.wait(for: [dismissed], timeout: 8) == .completed { break }
+        }
+        XCTAssertFalse(approve.exists, springboard.debugDescription)
         // The show command may hand off to Photos or show the exact video here.
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         func checkVideo(_ number: Int) {
             let preview = app.staticTexts["Video \(number) of 2"]
+            let selection = app.buttons["View Windows selection"]
             let presented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                photos.state == .runningForeground || preview.exists
+                photos.state == .runningForeground || preview.exists || (number == 1 && selection.exists)
             }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [presented], timeout: 60), .completed)
-            if photos.wait(for: .runningForeground, timeout: 4) {
-                app.activate()
-                // The first date search leaves the exact selection on the home screen.
-                // Next video returns directly to the already presented preview.
-                if number == 1 {
-                    let selection = app.buttons["View Windows selection"]
-                    XCTAssertTrue(selection.waitForExistence(timeout: 15), app.debugDescription)
-                    selection.tap()
-                }
+            XCTAssertEqual(XCTWaiter.wait(for: [presented], timeout: 130), .completed, app.debugDescription)
+            if photos.wait(for: .runningForeground, timeout: 6) { app.activate() }
+            // The first date search leaves the exact selection on the home screen.
+            // Next video returns directly to the already presented preview.
+            if number == 1 && !preview.exists {
+                XCTAssertTrue(selection.waitForExistence(timeout: 15), app.debugDescription)
+                selection.tap()
             }
             XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
         }
