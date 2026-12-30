@@ -113,13 +113,18 @@ private actor ExportGate {
 }
 
 func prepareWindowsExport(network: Bool) async throws -> String? {
-    struct Preparation: Decodable { let request: String }
+    struct Preparation: Decodable { let request: String; let repairDigest: String? }
     for job in try exportJobs() {
         try Task.checkCancellation()
         let marker = job.folder.appendingPathComponent("prepare.json")
-        guard FileManager.default.fileExists(atPath: marker.path), job.record == nil,
+        guard FileManager.default.fileExists(atPath: marker.path),
               let ticket = try? job.load("prepare.json", as: Preparation.self),
               UUID(uuidString: ticket.request) != nil else { continue }
+        // Do not recreate deliberately cleared exports from a stale preparation ticket.
+        if let prior = job.record {
+            guard ticket.repairDigest == prior.digest, !job.acknowledged(prior),
+                  !FileManager.default.fileExists(atPath: job.payload.path) else { continue }
+        } else if ticket.repairDigest != nil { continue }
         let errorURL = job.folder.appendingPathComponent("prepare-error.json")
         if let prior = try? job.load("prepare-error.json", as: [String: String].self),
            prior["request"] == ticket.request { continue }
@@ -138,7 +143,12 @@ func prepareWindowsExport(network: Bool) async throws -> String? {
 
 private func writeMovie(_ job: ExportJob, network: Bool) async throws {
     let asset = try sourceAsset(job)
-    guard job.record == nil else { throw ReviewError("This export is already prepared.") }
+    let previous = job.record
+    if let previous {
+        guard !job.acknowledged(previous), !FileManager.default.fileExists(atPath: job.payload.path) else {
+            throw ReviewError("This export is already prepared.")
+        }
+    }
     let resources = PHAssetResource.assetResources(for: asset)
     guard let original = resources.first(where: { $0.type == .video }) else { throw ReviewError("Original video unavailable.") }
     let full = resources.first { $0.type == .fullSizeVideo }
@@ -174,6 +184,15 @@ private func writeMovie(_ job: ExportJob, network: Bool) async throws {
         throw ReviewError("The video changed. Prepare it again.")
     }
     let fm = FileManager.default
+    if let previous {
+        guard previous.asset == record.asset, previous.version == record.version,
+              previous.digest == record.digest, previous.bytes == record.bytes,
+              previous.modified == record.modified, !job.acknowledged(previous) else {
+            throw ReviewError("The video differs from the original request. Request a new export in Windows.")
+        }
+        try fm.moveItem(at: temp, to: job.payload)
+        return
+    }
     if fm.fileExists(atPath: job.payload.path) { try fm.removeItem(at: job.payload) }
     try fm.moveItem(at: temp, to: job.payload)
     try JSONEncoder().encode(record).write(to: job.folder.appendingPathComponent("export.json"), options: .atomic)
@@ -281,7 +300,13 @@ struct PhotosExportView: View {
                             }
                         }
                         if !FileManager.default.fileExists(atPath: job.payload.path) {
-                            Text("Staged file cleared")
+                            if job.acknowledged(record) {
+                                Text("Staged file cleared")
+                            } else {
+                                Button("Prepare missing file again") {
+                                    run { try await ExportGate.shared.prepare(job, network: network) }
+                                }
+                            }
                         } else if job.acknowledged(record) {
                             Text("PC copy verified")
                             if record.edited && record.version == "current" {

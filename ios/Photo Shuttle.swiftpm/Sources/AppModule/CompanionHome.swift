@@ -47,6 +47,7 @@ struct CompanionHome: View {
     @AppStorage("automaticUSBRestores") private var autoRestore = true
     @AppStorage("preserveHiddenOnRestore") private var preserveHidden = true
     @State private var settings = false
+    @State private var legacyCapture = false
     @State private var recovery = false
     @State private var progress: BackupProgress?
     @State private var permission = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -97,7 +98,7 @@ struct CompanionHome: View {
                         Text(commands.status).font(.footnote).multilineTextAlignment(.center)
                     }
                     if progress?.active == true {
-                        Label("Keep this app open and your iPhone connected.", systemImage: "cable.connector")
+                        Label("Keep USB connected. Local backups work with Photo Shuttle closed.", systemImage: "cable.connector")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if !monitor.message.isEmpty {
                         Text(monitor.message).font(.footnote).foregroundStyle(.secondary)
@@ -136,9 +137,9 @@ struct CompanionHome: View {
                 try? await Task.sleep(nanoseconds: 800_000_000)
             }
         }
-        .task(id: "\(scenePhase)-\(allowed)-\(autoRestore)-\(preserveHidden)-\(network)-\(monitor.attempt)") {
+        .task(id: "\(scenePhase)-\(allowed)-\(autoRestore)-\(preserveHidden)-\(network)-\(legacyCapture)-\(monitor.attempt)") {
             guard scenePhase == .active, allowed else { return }
-            await monitor.run(preserveHidden: preserveHidden, imports: autoRestore, network: network)
+            await monitor.run(preserveHidden: preserveHidden, imports: autoRestore, network: network, legacyCapture: legacyCapture)
         }
     }
 
@@ -158,8 +159,8 @@ struct CompanionHome: View {
                         .font(.system(size: 60, weight: .light)).foregroundStyle(.green)
                 }
             }.frame(width: 148, height: 148).accessibilityHidden(true)
-            Text(progress?.title ?? (allowed ? "Ready to extract" : "Photos access required")).font(.title2.bold())
-            Text(progress?.message ?? (allowed ? "Connect over USB and choose videos in Windows." : "Allow access to prepare your selected videos."))
+            Text(progress?.title ?? (allowed ? "Ready for Windows" : "Local backup uses USB")).font(.title2.bold())
+            Text(progress?.message ?? (allowed ? "Choose videos in Windows. Open this app for iCloud, restore or removal requests." : "Windows can copy local videos directly. Allow Photos access for additional commands."))
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.padding(.vertical, 12)
     }
@@ -188,6 +189,10 @@ struct CompanionHome: View {
                     Text("Start a restore explicitly in Windows. Backing up never requests an import.")
                 }
                 Section("Recovery tools") {
+                    Toggle("Prepare edits for older Windows apps", isOn: $legacyCapture)
+                        .accessibilityIdentifier("legacyCapture")
+                    Text("Only for older clients. This processes pending edit requests and may use storage. Turns off when the app quits.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Button("Review an older backup") { recovery = true }
                     NavigationLink("Manage staged exports") { PhotosExportView(network: network) }
                 }

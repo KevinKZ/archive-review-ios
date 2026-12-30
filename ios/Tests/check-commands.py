@@ -53,6 +53,11 @@ def send(action, assets, expected):
     return receipt["message"]
 
 
+# An old capture request is inert in direct USB mode, even with Photos access.
+legacy = inbox.parent / "Photos Edits v1" / ("capture-" + uuid4().hex)
+legacy.mkdir(parents=True)
+(legacy / "request.json").write_text(json.dumps({"asset": asset, "sha256": restore.name, "currentSeconds": 42}))
+
 # Prepare an original using the Windows handoff, without touching the recovery UI.
 export = inbox.parent / "Photos Exports v1" / str(uuid4())
 export.mkdir(parents=True)
@@ -66,6 +71,17 @@ payload = (export / "resource-6").read_bytes()
 assert len(payload) == record["bytes"] and hashlib.sha256(payload).hexdigest() == record["digest"]
 assert hashlib.sha256(payload).hexdigest() == restore.name
 print("Automatic preparation preserved the original bytes.", flush=True)
+# Reproduce a lost temporary file. Only a fresh request for the recorded digest may repair it.
+movie = export / "resource-6"
+movie.unlink()
+time.sleep(3)
+assert not movie.exists()
+ticket.write_text(json.dumps(dict(request=str(uuid4()), repairDigest=record["digest"])))
+ticket.replace(export / "prepare.json")
+assert wait_for(lambda: movie.read_bytes()) == payload
+assert json.loads((export / "export.json").read_text()) == record
+assert {p.name for p in legacy.iterdir()} == {"request.json"}
+print("Ignored stale edit capture and repaired only the requested export.", flush=True)
 
 assert "1 of 2" in send("remove", [asset, str(uuid4()).upper()], "failed")
 # The Hidden fixture can be returned only if Photos makes Hidden accessible.

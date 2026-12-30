@@ -151,7 +151,7 @@ final class RestoreMonitor: ObservableObject {
     @Published var attempt = 0
     private let log = Logger(subsystem: "local.videoarchive.review", category: "Photos import")
 
-    func run(preserveHidden: Bool, imports: Bool, network: Bool) async {
+    func run(preserveHidden: Bool, imports: Bool, network: Bool, legacyCapture: Bool) async {
         log.notice("Starting foreground restore watcher")
         while UIApplication.shared.applicationState != .active {
             do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
@@ -171,8 +171,8 @@ final class RestoreMonitor: ObservableObject {
         failure = nil
         while !Task.isCancelled {
             do {
-                if UIApplication.shared.applicationState == .active,
-                   let result = try await processEditedMovies(preserveHidden: preserveHidden, imports: imports, network: network) {
+                if (imports || legacyCapture), UIApplication.shared.applicationState == .active,
+                   let result = try await processEditedMovies(preserveHidden: preserveHidden, imports: imports, network: network, legacyCapture: legacyCapture) {
                     message = result
                     failure = nil
                     continue

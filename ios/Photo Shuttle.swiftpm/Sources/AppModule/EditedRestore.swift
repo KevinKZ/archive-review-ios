@@ -200,13 +200,14 @@ private func restoreResources(_ job: URL, request: RestoreRequest, preserveHidde
 }
 
 // Only readiness markers written last by Windows activate a job. Prior companions ignore this inbox.
-func processEditedMovies(preserveHidden: Bool, imports: Bool, network: Bool) async throws -> String? {
+func processEditedMovies(preserveHidden: Bool, imports: Bool, network: Bool, legacyCapture: Bool) async throws -> String? {
     let fm = FileManager.default
     let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Photos Edits v1")
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
     for job in try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
         let capture = job.lastPathComponent.hasPrefix("capture-")
-        guard capture || job.lastPathComponent.hasPrefix("restore-") else { continue }
+        // Modern Windows reads local edits over USB. Never activate an old capture from a restore.
+        guard capture ? legacyCapture : (imports && job.lastPathComponent.hasPrefix("restore-")) else { continue }
         let marker = job.appendingPathComponent("request.json")
         let failure = job.appendingPathComponent("error.json")
         let result = job.appendingPathComponent(capture ? "bundle.json" : "verified.json")

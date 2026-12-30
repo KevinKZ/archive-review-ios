@@ -1,6 +1,6 @@
 # Photo Shuttle for iPhone
 
-Photo Shuttle 1.14 is the iPhone and iPad companion for Windows Preview 20. Keep it open in the foreground with Photos access. Windows owns selection, backup decisions and verification. The companion receives progress snapshots, prepares requested original and edited resources, and uses the Photos confirmation sheet for removal.
+Photo Shuttle 1.15 is the optional companion for Windows Preview 21. Windows copies accessible original and edited videos directly over USB. Open Photo Shuttle for on-demand exports, iCloud downloads, restoration and Photos removal confirmation.
 
 ## Upgrading from Archive Review
 
@@ -8,9 +8,9 @@ Photo Shuttle keeps the app identifier `local.videoarchive.review`, existing pre
 
 ## Back up from Windows
 
-Select videos once in Windows, choose **Back up selection**, review the group settings and per-video exceptions, then choose **Start backup**. The phone shows selection, transfer activity and results. An idle connection is recognized when progress arrives from Windows. If the connection is lost, reopen the same session in Windows and review unfinished work.
+Select videos once in Windows, choose **Back up selection**, review the group settings and per-video exceptions, then choose **Start backup**. Local extraction does not require the companion. When a job uses the companion, the phone can show transfer activity and results. If the connection is lost, reopen the same session in Windows and review unfinished work.
 
-In **Settings**, iCloud downloads, USB restore and preserving Hidden membership default to on. Edit capture works independently of importing. An explicit Windows restore issues a separate, expiring ticket for each job. Older queued files alone cannot start an import. Use **Recovery tools** for legacy manifest review, manual preparation, staging cleanup, replacement and Favorite repair.
+In **Settings**, iCloud downloads, USB restore and preserving Hidden membership default to on. Old capture requests are ignored by default. Enable **Prepare edits for older Windows apps** under Recovery tools only when using a previous client. It resets on quit. If an unverified temporary export disappears, Windows can request the same bytes again. Verified exports stay cleared. An explicit Windows restore issues a separate, expiring ticket for each job. Older queued files alone cannot start an import. Use **Recovery tools** for legacy manifest review, manual preparation, staging cleanup, replacement and Favorite repair.
 
 ## Show on iPhone (1.12)
 
@@ -20,7 +20,7 @@ For the exact clip, return to Photo Shuttle and tap **View Windows selection**. 
 
 ## Build for iPhone from Windows using GitHub Actions
 
-Use a dedicated public repository for the contents of **Photo Shuttle 1.14 - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
+Use a dedicated public repository for the contents of **Photo Shuttle 1.15 - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
 
 1. Extract the ZIP into an empty folder. Commit its **.github** and **ios** folders to the root of the public repository's default branch. The workflow uses the standard **macos-15** runner, which has zero runner-minute cost for public repositories. Larger macOS runners incur charges even in public repositories. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 2. From Windows, open **Actions → Build Photo Shuttle for iPhone → Run workflow**. The hosted Mac uses its installed iOS SDK. It builds an unsigned device app and checks its architecture, Photos permission text, and file-sharing settings. The build needs no signing secrets. [GitHub's manual workflow guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
@@ -30,7 +30,7 @@ Use a dedicated public repository for the contents of **Photo Shuttle 1.14 - hos
 
 ## Install with Xcode on a Mac
 
-1. Copy **Photo Shuttle 1.14.zip** to a Mac with Xcode and unzip it. Open **Photo Shuttle.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
+1. Copy **Photo Shuttle 1.15.zip** to a Mac with Xcode and unzip it. Open **Photo Shuttle.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
 2. Choose your signing team in the app settings. If Xcode asks for a unique bundle identifier, change `local.videoarchive.review` to your own. A personal Apple Account can sign a development build in Xcode.
 3. Connect and unlock your iPhone, trust the Mac, choose the iPhone as the run destination, then press **Run**. Enable Developer Mode on the phone if prompted. After installation, use the app directly on the iPhone with your Windows exports. [Apple's device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
