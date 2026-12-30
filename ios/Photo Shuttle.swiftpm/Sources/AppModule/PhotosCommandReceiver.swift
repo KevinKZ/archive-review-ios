@@ -58,7 +58,7 @@ final class PhotosCommandReceiver: ObservableObject {
                 try await Task.sleep(nanoseconds: 800_000_000)
             }
         } catch {
-            if !Task.isCancelled { status = "USB receiver stopped. Reopen Archive Review. \(error.localizedDescription)" }
+            if !Task.isCancelled { status = "USB receiver stopped. Reopen Photo Shuttle. \(error.localizedDescription)" }
         }
     }
 
@@ -74,13 +74,13 @@ final class PhotosCommandReceiver: ObservableObject {
         var applied = false
         do {
             guard command.accepts(job: command.id, foreground: session, currentTick: tick) else {
-                throw ReviewError("The request expired. Send a fresh command with Archive Review open.")
+                throw ReviewError("The request expired. Send a fresh command with Photo Shuttle open.")
             }
             // Persist the claim before calling Photos. An interrupted request is never replayed.
             try record("processing", "Resolving \(command.assets.count) selected video(s)…")
             let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
             guard auth == .authorized || auth == .limited else {
-                throw ReviewError("Allow Photos access for Archive Review in iPhone Settings.")
+                throw ReviewError("Allow Photos access for Photo Shuttle in iPhone Settings.")
             }
             let wanted = Set(command.assets)
             var found: [UUID: PHAsset] = [:]
@@ -104,7 +104,7 @@ final class PhotosCommandReceiver: ObservableObject {
                 throw ReviewError("Photos can access \(ordered.count) of \(wanted.count) selected videos. A locked Hidden collection, limited access, or an item removed since the Windows scan can cause this. The command stopped.")
             }
             guard !Task.isCancelled, UIApplication.shared.applicationState == .active else {
-                throw ReviewError("Archive Review left the foreground before it could execute the command.")
+                throw ReviewError("Photo Shuttle left the foreground before it could execute the command.")
             }
             switch command.action {
             case .remove:
@@ -127,7 +127,7 @@ final class PhotosCommandReceiver: ObservableObject {
                 let task = UIApplication.shared.beginBackgroundTask(withName: "Photos search receipt")
                 defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
                 if let search = try await openCurrentInPhotos() {
-                    try record("completed", "Photos accepted the date search. Select the matching video or return to Archive Review for the exact preview.",
+                    try record("completed", "Photos accepted the date search. Select the matching video or return to Photo Shuttle for the exact preview.",
                                presentation: "search", capture: search.capture)
                 } else {
                     showing = true
@@ -155,12 +155,12 @@ final class PhotosCommandReceiver: ObservableObject {
         }
         guard let search = PhotosSearch(date: asset.creationDate, hidden: asset.isHidden) else {
             previewNote = asset.isHidden
-                ? "Hidden videos stay in Archive Review for private preview."
-                : "No searchable capture date. Preview the video in Archive Review."
+                ? "Hidden videos stay in Photo Shuttle for private preview."
+                : "No searchable capture date. Preview the video in Photo Shuttle."
             return nil
         }
         guard await UIApplication.shared.open(search.url) else {
-            previewNote = "Photos declined the search. Preview the video in Archive Review."
+            previewNote = "Photos declined the search. Preview the video in Photo Shuttle."
             return nil
         }
         previewNote = "Photos searches by date. Use this preview for the exact selection."

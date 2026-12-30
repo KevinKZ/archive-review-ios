@@ -1,6 +1,10 @@
-# Archive Review for iPhone
+# Photo Shuttle for iPhone
 
-Archive Review 1.13 is the iPhone and iPad companion for Windows Preview 19. Keep it open in the foreground with Photos access. Windows owns selection, backup decisions and verification. The companion receives progress snapshots, prepares requested original and edited resources, and uses the Photos confirmation sheet for removal.
+Photo Shuttle 1.14 is the iPhone and iPad companion for Windows Preview 20. Keep it open in the foreground with Photos access. Windows owns selection, backup decisions and verification. The companion receives progress snapshots, prepares requested original and edited resources, and uses the Photos confirmation sheet for removal.
+
+## Upgrading from Archive Review
+
+Photo Shuttle keeps the app identifier `local.videoarchive.review`, existing preferences and USB file formats. Use the same signing team and effective bundle ID as your installed app, including any sideloading suffix. Install over the existing app without uninstalling it. Check the ID under **Settings → Bundle ID**. Windows recognizes both names. The `ArchiveReview-` prefix on older and newly synced manifests is intentional for compatibility.
 
 ## Back up from Windows
 
@@ -10,42 +14,42 @@ In **Settings**, iCloud downloads, USB restore and preserving Hidden membership 
 
 ## Show on iPhone (1.12)
 
-Keep Archive Review in the foreground on the unlocked phone. Choose **Show on iPhone** on one Windows video. Archive Review resolves its Photos identifier and opens a search for videos on the capture day in the phone's current time zone. Pick the matching thumbnail. A successful handoff only means iOS accepted the search link. Search indexing, language, and iOS version can affect results. The Photos search URL is undocumented.
+Keep Photo Shuttle in the foreground on the unlocked phone. Choose **Show on iPhone** on one Windows video. Photo Shuttle resolves its Photos identifier and opens a search for videos on the capture day in the phone's current time zone. Pick the matching thumbnail. A successful handoff only means iOS accepted the search link. Search indexing, language, and iOS version can affect results. The Photos search URL is undocumented.
 
-For the exact clip, return to Archive Review and tap **View Windows selection**. Hidden videos, missing dates and declined links use the in-app preview directly. Previewing a cloud-only video may require an iCloud download. Bring Archive Review back to the foreground before sending another command. Showing a video does not change the Photos library.
+For the exact clip, return to Photo Shuttle and tap **View Windows selection**. Hidden videos, missing dates and declined links use the in-app preview directly. Previewing a cloud-only video may require an iCloud download. Bring Photo Shuttle back to the foreground before sending another command. Showing a video does not change the Photos library.
 
 ## Build for iPhone from Windows using GitHub Actions
 
-Use a dedicated public repository for the contents of **Archive Review 1.13 - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
+Use a dedicated public repository for the contents of **Photo Shuttle 1.14 - hosted build.zip**. It contains the companion source, a synthetic test fixture, the XcodeGen project description, a guide, and a manually triggered workflow. Keep your Windows workspace, videos, real export manifests, and Apple signing credentials local.
 
 1. Extract the ZIP into an empty folder. Commit its **.github** and **ios** folders to the root of the public repository's default branch. The workflow uses the standard **macos-15** runner, which has zero runner-minute cost for public repositories. Larger macOS runners incur charges even in public repositories. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-2. From Windows, open **Actions → Build Archive Review for iPhone → Run workflow**. The hosted Mac uses its installed iOS SDK. It builds an unsigned device app and checks its architecture, Photos permission text, and file-sharing settings. The build needs no signing secrets. [GitHub's manual workflow guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
-3. In the completed run, download **ArchiveReview-iPhone** from **Artifacts**. Unzip that download once to get **ArchiveReview.ipa**. The workflow retains the unsigned IPA for seven days. Anyone signed into GitHub with read access can download it during that time. [GitHub artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
-4. On Windows, follow Sideloadly's current Windows prerequisites, connect and trust your unlocked iPhone, select the IPA, then sign and install it with your Apple Account. Enable Developer Mode and trust the developer on the phone if prompted. The signing tool handles enrollment/signing. Archive Review itself uses the iPhone's Photos permission. A free account normally needs re-signing every seven days. [Sideloadly installation and signing FAQ](https://sideloadly.io/faq)
+2. From Windows, open **Actions → Build Photo Shuttle for iPhone → Run workflow**. The hosted Mac uses its installed iOS SDK. It builds an unsigned device app and checks its architecture, Photos permission text, and file-sharing settings. The build needs no signing secrets. [GitHub's manual workflow guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+3. In the completed run, download **PhotoShuttle-iPhone** from **Artifacts**. Unzip that download once to get **PhotoShuttle.ipa**. The workflow retains the unsigned IPA for seven days. Anyone signed into GitHub with read access can download it during that time. [GitHub artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+4. On Windows, follow Sideloadly's current Windows prerequisites, connect and trust your unlocked iPhone, select the IPA, then sign and install it with your Apple Account. Enable Developer Mode and trust the developer on the phone if prompted. The signing tool handles enrollment/signing. Photo Shuttle itself uses the iPhone's Photos permission. A free account normally needs re-signing every seven days. [Sideloadly installation and signing FAQ](https://sideloadly.io/faq)
 5. To iterate, commit companion changes, run the workflow again, and install the new IPA using the same signing account and bundle ID. Sending a new manifest to an installed build requires only the USB transfer below.
 
 ## Install with Xcode on a Mac
 
-1. Copy **Archive Review 1.13.zip** to a Mac with Xcode and unzip it. Open **Archive Review.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
+1. Copy **Photo Shuttle 1.14.zip** to a Mac with Xcode and unzip it. Open **Photo Shuttle.swiftpm** in Xcode. The deployment target is iOS 16 or later. Use an Xcode version that supports the iOS version on your phone.
 2. Choose your signing team in the app settings. If Xcode asks for a unique bundle identifier, change `local.videoarchive.review` to your own. A personal Apple Account can sign a development build in Xcode.
 3. Connect and unlock your iPhone, trust the Mac, choose the iPhone as the run destination, then press **Run**. Enable Developer Mode on the phone if prompted. After installation, use the app directly on the iPhone with your Windows exports. [Apple's device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-If you want to review the same synced library on your iPad, you can also try opening the unzipped **Archive Review.swiftpm** in Swift Playground on the iPad, tapping **Run App**, then choosing a manifest in Files. The app compares the originals accessible on that iPad. [Apple's iPad playground guide](https://support.apple.com/guide/playgrounds-ipad/run-your-app-itc650868b1f/ipados)
+If you want to review the same synced library on your iPad, you can also try opening the unzipped **Photo Shuttle.swiftpm** in Swift Playground on the iPad, tapping **Run App**, then choosing a manifest in Files. The app compares the originals accessible on that iPad. [Apple's iPad playground guide](https://support.apple.com/guide/playgrounds-ipad/run-your-app-itc650868b1f/ipados)
 
 ## Review an older backup from Settings → Recovery tools
 
 1. In the Windows archive app, choose **Open batch**. Keep the exported videos and companions on your PC. The iPhone needs only the batch's **manifest.json**.
-2. Open Archive Review 1.4 or later on the unlocked, trusted iPhone. In Windows 1.4 or later, choose **Sync manifest with iPhone…** and pick the session's **manifest.json**. Windows checks for confirmed removals, updates the PC manifest, and sends a verified snapshot over USB. If prompted, enter the Bundle ID displayed on the phone. Tap **Open latest USB manifest** to review remaining videos.
-   You can also drag **manifest.json** into **Apple Devices → Files → Archive Review** and use the same button. [Apple Devices file sharing guide](https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows)
+2. Open **Settings → Recovery tools → Review an older backup** in Photo Shuttle on the unlocked, trusted iPhone. In Windows 1.4 or later, choose **Sync manifest with iPhone…** and pick the session's **manifest.json**. Windows checks for confirmed removals, updates the PC manifest, and sends a verified snapshot over USB. If prompted, enter the Bundle ID displayed on the phone. Tap **Open latest USB manifest** to review remaining videos.
+   You can also drag **manifest.json** into **Apple Devices → Files → Photo Shuttle** and use the same button. [Apple Devices file sharing guide](https://support.apple.com/guide/devices-windows/transfer-files-between-your-devices-mchl4bd77d3a/windows)
 3. Alternatively, use **Open PC manifest** to choose a JSON file already accessible in Files. You can rename manifests to distinguish batches when using the picker.
 
-After Photos confirms a removal, Archive Review saves a receipt and updates its session manifest. Previously confirmed videos appear under **Removed by Photos**. Choose **Sync manifest with iPhone…** again to record those removals on the PC. You can disconnect between reviews. Older companion versions kept deletion results only in memory. Unconfirmed requests and videos missing from Photos cannot establish a past deletion. A recorded removal is a historical event and remains recorded if you later recover or reimport the video.
+After Photos confirms a removal, Photo Shuttle saves a receipt and updates its session manifest. Previously confirmed videos appear under **Removed by Photos**. Choose **Sync manifest with iPhone…** again to record those removals on the PC. You can disconnect between reviews. Older companion versions kept deletion results only in memory. Unconfirmed requests and videos missing from Photos cannot establish a past deletion. A recorded removal is a historical event and remains recorded if you later recover or reimport the video.
 
 ## Restore exported videos into Photos
 
-Keep Archive Review open with **Import USB restores into Photos** enabled. Choose **Restore to iPhone** in Windows Preview 19 or later. Windows stages verified files and sends a job-specific authorization. After Photos commits the import, the companion records a receipt. For unprocessed or expired jobs, check Photos and the import status before requesting restore again. Earlier senders without import tickets cannot start new imports.
+Keep Photo Shuttle open with **Import USB restores into Photos** enabled. Choose **Restore to iPhone** in Windows Preview 19 or later. Windows stages verified files and sends a job-specific authorization. After Photos commits the import, the companion records a receipt. For unprocessed or expired jobs, check Photos and the import status before requesting restore again. Earlier senders without import tickets cannot start new imports.
 
-**Return originally hidden videos to Hidden** is on by default. Windows 1.2 and later records confirmed Hidden membership in the export manifest. Archive Review applies that flag while creating the video in Photos. Turn the switch off before sending a restore to import those videos visibly. Older exports and videos with unknown membership import with normal visibility. For videos with a Hidden flag, use Archive Review 1.3 or later.
+**Return originally hidden videos to Hidden** is on by default. Windows 1.2 and later records confirmed Hidden membership in the export manifest. Photo Shuttle applies that flag while creating the video in Photos. Turn the switch off before sending a restore to import those videos visibly. Older exports and videos with unknown membership import with normal visibility. For videos with a Hidden flag, use Photo Shuttle.
 
 Open **Hidden** or **Recently Saved** in Photos to find the restored videos. The movie carries its embedded date and GPS tags. Automatic retry protection covers transfers through this queue. A previous manual save is a separate import.
 
@@ -65,4 +69,4 @@ The fingerprint covers the original media bytes. The manifest reports what the P
 
 ## Development
 
-The package contains the SwiftUI app, the PhotoKit adapter, and the manifest and matching logic in **ArchiveCore**. On Linux the package exposes ArchiveCore for testing without a device. From this directory run `swift test --package-path "Archive Review.swiftpm"`. Use Xcode and a physical device to exercise Photos authorization, original-resource reads, and the system deletion prompt.
+The package contains the SwiftUI app, the PhotoKit adapter, and the manifest and matching logic in **ArchiveCore**. On Linux the package exposes ArchiveCore for testing without a device. From this directory run `swift test --package-path "Photo Shuttle.swiftpm"`. Use Xcode and a physical device to exercise Photos authorization, original-resource reads, and the system deletion prompt.

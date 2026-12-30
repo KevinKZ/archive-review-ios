@@ -146,7 +146,7 @@ actor RestoreInbox {
 
 @MainActor
 final class RestoreMonitor: ObservableObject {
-    @Published var message = "Waiting for Windows. Keep Archive Review open."
+    @Published var message = "Waiting for Windows. Keep Photo Shuttle open."
     @Published var failure: String?
     @Published var attempt = 0
     private let log = Logger(subsystem: "local.videoarchive.review", category: "Photos import")
@@ -167,7 +167,7 @@ final class RestoreMonitor: ObservableObject {
             return
         }
         await RestoreInbox.shared.retryFailures()
-        message = "Waiting for Windows. Keep Archive Review open."
+        message = "Waiting for Windows. Keep Photo Shuttle open."
         failure = nil
         while !Task.isCancelled {
             do {

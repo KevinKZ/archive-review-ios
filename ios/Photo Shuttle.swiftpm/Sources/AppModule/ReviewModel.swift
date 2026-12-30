@@ -181,7 +181,7 @@ final class ReviewModel: ObservableObject {
             needsSave = false
             message = "Photos confirmed removal. Choose Sync manifest with iPhone on Windows to update your PC session."
         } catch {
-            errorText = "Photos confirmed removal. Keep Archive Review open and tap Retry saving removal record. \(error.localizedDescription)"
+            errorText = "Photos confirmed removal. Keep Photo Shuttle open and tap Retry saving removal record. \(error.localizedDescription)"
         }
     }
 }

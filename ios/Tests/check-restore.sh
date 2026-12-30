@@ -7,20 +7,20 @@ print(next(d["udid"] for runtime, devices in json.load(sys.stdin)["devices"].ite
            if "iOS-" in runtime for d in devices if "iPhone" in d["name"]))')
 xcrun simctl boot "$device" &
 boot=$!
-xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview -configuration Debug \
+xcodebuild -project PhotoShuttle.xcodeproj -scheme PhotoShuttle -configuration Debug \
   -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/RestoreSimulator" build-for-testing >/dev/null
 wait "$boot"
 xcrun simctl bootstatus "$device" -b
 # Initialize Photos on the newly booted simulator before requesting library access.
 xcrun simctl addmedia "$device" Tests/restore-fixture.mov
 bundle=local.videoarchive.review
-xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/ArchiveReview.app"
+xcrun simctl install "$device" "$RUNNER_TEMP/RestoreSimulator/Build/Products/Debug-iphonesimulator/PhotoShuttle.app"
 container=$(xcrun simctl get_app_container "$device" "$bundle" data)
 diagnose() {
   container=$(xcrun simctl get_app_container "$device" "$bundle" data)
   ls -laR "$container/Documents" || true
   xcrun simctl spawn "$device" log show --last 5m --predicate 'subsystem == "local.videoarchive.review" OR process == "ReportCrash" OR (process == "tccd" AND eventMessage CONTAINS[c] "local.videoarchive.review")' | tail -100 || true
-  find "$HOME/Library/Logs/DiagnosticReports" -name 'ArchiveReview*.ips' -exec tail -c 32000 {} \; || true
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'PhotoShuttle*.ips' -exec tail -c 32000 {} \; || true
 }
 trap diagnose ERR
 digest=$(shasum -a 256 Tests/restore-fixture.mov | cut -d' ' -f1)
@@ -60,7 +60,7 @@ stage_fixtures() {
 }
 stage_fixtures &
 sender=$!
-xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview -configuration Debug \
+xcodebuild -project PhotoShuttle.xcodeproj -scheme PhotoShuttle -configuration Debug \
   -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/RestoreSimulator" \
   -parallel-testing-enabled NO test-without-building
 wait "$sender"

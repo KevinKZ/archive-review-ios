@@ -5,6 +5,7 @@ final class RestoreUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        XCTAssertTrue(app.navigationBars["Photo Shuttle"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Allow Photos access"].waitForExistence(timeout: 30))
         app.buttons["Allow Photos access"].tap()
         let toggle = app.switches["enableUSBRestores"].firstMatch

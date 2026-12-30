@@ -1,4 +1,4 @@
-name: Build Archive Review for iPhone
+name: Build Photo Shuttle for iPhone
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: swift test --package-path "ios/Archive Review.swiftpm"
+      - run: swift test --package-path "ios/Photo Shuttle.swiftpm"
   build:
     needs: test
     runs-on: ${{ inputs.macos_image }}
@@ -38,29 +38,31 @@ jobs:
           set -euo pipefail
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate --spec hosted-project.yml
-          xcodebuild -project ArchiveReview.xcodeproj -scheme ArchiveReview \
+          xcodebuild -project PhotoShuttle.xcodeproj -scheme PhotoShuttle \
             -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/ArchiveReviewBuild" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "$RUNNER_TEMP/PhotoShuttleBuild" CODE_SIGNING_ALLOWED=NO build
       - name: Verify app and package unsigned IPA
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          app="ArchiveReviewBuild/Build/Products/Release-iphoneos/ArchiveReview.app"
-          lipo "$app/ArchiveReview" -verify_arch arm64
+          app="PhotoShuttleBuild/Build/Products/Release-iphoneos/PhotoShuttle.app"
+          lipo "$app/PhotoShuttle" -verify_arch arm64
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = local.videoarchive.review
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = "Photo Shuttle"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = PhotoShuttle
           test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
           test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
           test -n "$(plutil -extract NSPhotoLibraryUsageDescription raw "$app/Info.plist")"
           test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist")" = AppIcon
           test -s "$app/Assets.car"
           mkdir Payload
-          ditto "$app" Payload/ArchiveReview.app
-          ditto -c -k --keepParent Payload ArchiveReview.ipa
-          unzip -tq ArchiveReview.ipa
+          ditto "$app" Payload/PhotoShuttle.app
+          ditto -c -k --keepParent Payload PhotoShuttle.ipa
+          unzip -tq PhotoShuttle.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ArchiveReview-iPhone
-          path: ${{ runner.temp }}/ArchiveReview.ipa
+          name: PhotoShuttle-iPhone
+          path: ${{ runner.temp }}/PhotoShuttle.ipa
           if-no-files-found: error
           retention-days: 7
       - name: Test automatic Photos import on a simulator

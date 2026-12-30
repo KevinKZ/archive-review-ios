@@ -105,7 +105,7 @@ struct CompanionHome: View {
                 }.padding().frame(maxWidth: 560).frame(maxWidth: .infinity)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Archive Review")
+            .navigationTitle("Photo Shuttle")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { settings = true } label: { Image(systemName: "gearshape") }

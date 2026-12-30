@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 @main
 @MainActor
-struct ArchiveReviewApp: App {
+struct PhotoShuttleApp: App {
     var body: some Scene { WindowGroup { CompanionHome() } }
 }
 
@@ -95,7 +95,7 @@ struct ReviewView: View {
                     }
                 }
             }
-            .navigationTitle("Archive Review")
+            .navigationTitle("Photo Shuttle")
             .safeAreaInset(edge: .bottom) {
                 if !model.available.isEmpty || model.submitting {
                     Button {
@@ -122,7 +122,7 @@ struct ReviewView: View {
                     model.submit(rows)
                 }
             }
-            .alert("Archive Review", isPresented: Binding(
+            .alert("Photo Shuttle", isPresented: Binding(
                 get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } }
             )) { Button("OK", role: .cancel) {} } message: { Text(model.errorText ?? "") }
         }

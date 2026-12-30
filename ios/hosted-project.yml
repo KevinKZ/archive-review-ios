@@ -1,4 +1,4 @@
-name: ArchiveReview
+name: PhotoShuttle
 options:
   deploymentTarget:
     iOS: "16.0"
@@ -10,16 +10,16 @@ targets:
   ArchiveCore:
     type: framework
     platform: iOS
-    sources: ["Archive Review.swiftpm/Sources/ArchiveCore"]
+    sources: ["Photo Shuttle.swiftpm/Sources/ArchiveCore"]
     settings:
       base:
         MACH_O_TYPE: staticlib
         PRODUCT_BUNDLE_IDENTIFIER: local.videoarchive.review.core
         GENERATE_INFOPLIST_FILE: YES
-  ArchiveReview:
+  PhotoShuttle:
     type: application
     platform: iOS
-    sources: ["Archive Review.swiftpm/Sources/AppModule"]
+    sources: ["Photo Shuttle.swiftpm/Sources/AppModule"]
     dependencies:
       - target: ArchiveCore
         embed: false
@@ -28,12 +28,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.videoarchive.review
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
-      path: Generated/ArchiveReview-Info.plist
+      path: Generated/PhotoShuttle-Info.plist
       properties:
-        CFBundleDisplayName: Archive Review
-        CFBundleShortVersionString: "1.13"
-        CFBundleVersion: "18"
-        NSPhotoLibraryUsageDescription: Compare exported videos with originals and move the videos you confirm to Recently Deleted.
+        CFBundleDisplayName: Photo Shuttle
+        CFBundleShortVersionString: "1.14"
+        CFBundleVersion: "19"
+        NSPhotoLibraryUsageDescription: Photo Shuttle prepares videos for PC backup, imports restored videos and moves only items you confirm to Recently Deleted.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UILaunchScreen: {}
@@ -46,16 +46,16 @@ targets:
     platform: iOS
     sources: [Tests/UI]
     dependencies:
-      - target: ArchiveReview
+      - target: PhotoShuttle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.videoarchive.review.uitests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: ArchiveReview
+        TEST_TARGET_NAME: PhotoShuttle
 schemes:
-  ArchiveReview:
+  PhotoShuttle:
     build:
       targets:
-        ArchiveReview: all
+        PhotoShuttle: all
     test:
       targets: [RestoreUITests]

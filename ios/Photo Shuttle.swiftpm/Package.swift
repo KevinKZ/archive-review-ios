@@ -11,18 +11,18 @@ var targets: [Target] = [
 ]
 #if canImport(AppleProductTypes)
 products.append(.iOSApplication(
-    name: "Archive Review", targets: ["AppModule"],
+    name: "Photo Shuttle", targets: ["AppModule"],
     bundleIdentifier: "local.videoarchive.review",
-    displayVersion: "1.13", bundleVersion: "18",
+    displayVersion: "1.14", bundleVersion: "19",
     appIcon: .asset("AppIcon"),
     accentColor: .presetColor(.green),
     supportedDeviceFamilies: [.phone, .pad],
     supportedInterfaceOrientations: [.portrait, .landscapeLeft, .landscapeRight],
-    capabilities: [.photoLibrary(purposeString: "Compare exported videos with originals and move only the videos you confirm to Recently Deleted.")],
+    capabilities: [.photoLibrary(purposeString: "Photo Shuttle prepares videos for PC backup, imports restored videos and moves only items you confirm to Recently Deleted.")],
     additionalInfoPlistContentFilePath: "FileSharing.plist"
 ))
 targets.append(.executableTarget(name: "AppModule", dependencies: ["ArchiveCore"], resources: [.process("Assets.xcassets")]))
 #else
 products.append(.library(name: "ArchiveCore", targets: ["ArchiveCore"]))
 #endif
-let package = Package(name: "Archive Review", platforms: [.iOS(.v16)], products: products, targets: targets)
+let package = Package(name: "Photo Shuttle", platforms: [.iOS(.v16)], products: products, targets: targets)
